@@ -1495,11 +1495,78 @@ export const api = {
     body: JSON.stringify(data) 
   }).then(r => r.json()),
 
-  createUser: (data) => fetch(`${API_BASE}/users`, { 
-    method: 'POST', 
-    headers: { 'Content-Type': 'application/json' }, 
-    body: JSON.stringify(data) 
-  }).then(r => r.json()),
+  createUser: async (data) => {
+    const newUser = {
+      id: data.id || `usr-${Date.now()}`,
+      username: (data.username || '').trim().toLowerCase(),
+      name: (data.name || '').trim(),
+      email: data.email || '',
+      password: data.password || '',
+      role: data.role || 'cashier',
+      assignedShopId: data.assignedShopId || 'shop-main',
+      active: true,
+      createdAt: new Date().toISOString()
+    };
+
+    const sb = getSupabase();
+    if (sb && isSupabaseConfigured()) {
+      try {
+        await sb.from('users').insert({
+          id: newUser.id,
+          username: newUser.username,
+          name: newUser.name,
+          email: newUser.email,
+          password: newUser.password,
+          role: newUser.role,
+          assigned_shop_id: newUser.assignedShopId
+        });
+      } catch (err) {
+        console.warn('Supabase createUser error:', err);
+      }
+    }
+
+    try {
+      const res = await fetch(`${API_BASE}/users`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newUser)
+      });
+      if (res.ok) {
+        const created = await res.json();
+        const localUsers = getLocalCache('users', []);
+        setLocalCache('users', [...localUsers, created]);
+        return created;
+      }
+    } catch (err) {
+      console.warn('API createUser error:', err);
+    }
+
+    const localUsers = getLocalCache('users', []);
+    setLocalCache('users', [...localUsers, newUser]);
+    return newUser;
+  },
+
+  deleteUser: async (id) => {
+    const targetId = String(id);
+    const sb = getSupabase();
+    if (sb && isSupabaseConfigured()) {
+      try {
+        await sb.from('users').delete().eq('id', targetId);
+      } catch (err) {
+        console.warn('Supabase deleteUser error:', err);
+      }
+    }
+
+    try {
+      await fetch(`${API_BASE}/users/${encodeURIComponent(targetId)}`, { method: 'DELETE' });
+    } catch (err) {
+      console.warn('API deleteUser error:', err);
+    }
+
+    const localUsers = getLocalCache('users', []);
+    setLocalCache('users', localUsers.filter(u => String(u.id) !== targetId));
+    return { success: true };
+  },
 
   // ==========================================
   // ANALYTICS & SETTINGS

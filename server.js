@@ -1324,6 +1324,18 @@ app.post('/api/users', (req, res) => {
   res.status(201).json(newUser);
 });
 
+app.delete('/api/users/:id', (req, res) => {
+  let users = db.get('users');
+  const target = users.find(u => u.id === req.params.id);
+  if (!target) return res.status(404).json({ error: 'User not found' });
+  if (target.role === 'admin' || target.id === 'usr-admin') {
+    return res.status(403).json({ error: 'Cannot delete admin user' });
+  }
+  users = users.filter(u => u.id !== req.params.id);
+  db.set('users', users);
+  res.json({ success: true });
+});
+
 // --- Settings ---
 app.get('/api/settings', (req, res) => {
   const current = db.data.settings || {};

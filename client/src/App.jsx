@@ -904,6 +904,24 @@ export default function App() {
           <SettingsManager
             settings={settings}
             shops={shops}
+            users={users}
+            onCreateUser={async (userData) => {
+              const created = await api.createUser(userData);
+              setUsers(prev => {
+                const updated = [...prev, created];
+                setLocalCache('users', updated);
+                return updated;
+              });
+              return created;
+            }}
+            onDeleteUser={async (userId) => {
+              await api.deleteUser(userId);
+              setUsers(prev => {
+                const updated = prev.filter(u => String(u.id) !== String(userId));
+                setLocalCache('users', updated);
+                return updated;
+              });
+            }}
             onSaveSettings={handleSaveSettings}
             onCreateShop={handleCreateShop}
             onClearTransactions={api.clearTransactions}

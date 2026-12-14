@@ -205,9 +205,9 @@ export default function Navbar({
         </div>
       </div>
 
-      {/* Navigation Tabs Bar */}
-      <div className="px-4 flex overflow-x-auto no-scrollbar border-t border-slate-800/60 bg-slate-900/95">
-        <nav className="flex space-x-1 py-1.5 min-w-max">
+      {/* Responsive Navigation Menu (Fits Phone, iPad & Laptop) */}
+      <div className="px-2 sm:px-4 py-1.5 border-t border-slate-800/60 bg-slate-900/95">
+        <nav className="grid grid-cols-2 sm:grid-cols-3 md:flex md:flex-wrap lg:flex-nowrap gap-1.5 w-full">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
@@ -215,16 +215,16 @@ export default function Navbar({
               <button
                 key={item.id}
                 onClick={() => onSelectTab(item.id)}
-                className={`flex items-center space-x-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all relative ${
+                className={`flex items-center justify-center md:justify-start space-x-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-[11px] sm:text-xs font-semibold transition-all relative whitespace-nowrap ${
                   isActive
                     ? 'bg-amber-500 text-slate-950 shadow-md font-bold'
-                    : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
+                    : 'text-slate-300 hover:text-white hover:bg-slate-800/70 bg-slate-800/30 md:bg-transparent'
                 }`}
               >
-                <Icon className={`w-4 h-4 ${isActive ? 'text-slate-950' : 'text-slate-400'}`} />
-                <span>{item.label}</span>
+                <Icon className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${isActive ? 'text-slate-950' : 'text-slate-400'}`} />
+                <span className="truncate">{item.label}</span>
                 {item.badge && (
-                  <span className={`ml-1 text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                  <span className={`ml-1 text-[10px] px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
                     isActive ? 'bg-slate-950 text-amber-400' : 'bg-amber-500 text-slate-950'
                   }`}>
                     {item.badge}
