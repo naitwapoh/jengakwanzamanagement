@@ -234,15 +234,20 @@ export default function ProductModal({
               <label className="block text-xs font-bold text-slate-700 mb-1 uppercase tracking-wider">
                 Category:
               </label>
-              <select
+              <input
+                type="text"
+                required
+                list="product-category-suggestions"
                 value={formData.category}
                 onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold"
-              >
+                placeholder="Type or select category..."
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500"
+              />
+              <datalist id="product-category-suggestions">
                 {categories.map(c => (
-                  <option key={c.id} value={c.name}>{c.name}</option>
+                  <option key={c.id} value={c.name} />
                 ))}
-              </select>
+              </datalist>
             </div>
           </div>
 

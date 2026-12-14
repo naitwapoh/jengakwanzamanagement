@@ -32,8 +32,17 @@ export default function DashboardOverview({
   const currency = settings?.currencySymbol || 'Tsh';
 
   const totalRevenue = sales.reduce((sum, s) => sum + Number(s.grandTotal || 0), 0);
+  const cashCollected = sales.reduce((sum, s) => sum + Number(s.amountPaid !== undefined ? s.amountPaid : s.grandTotal || 0), 0);
   const totalExpenses = expenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
   const totalDebt = customers.reduce((sum, c) => sum + Number(c.currentDebt || 0), 0);
+
+  const inventoryCapital = products.reduce((sum, p) => {
+    const total = Object.values(p.stock || {}).reduce((a, b) => a + Number(b), 0);
+    const qty = currentShopId === 'all' ? total : Number(p.stock?.[currentShopId] || 0);
+    return sum + Math.max(0, qty) * Number(p.costPrice || 0);
+  }, 0);
+
+  const availableCapital = inventoryCapital + cashCollected - totalExpenses;
 
   const lowStockCount = products.filter(p => {
     const total = Object.values(p.stock || {}).reduce((a, b) => a + Number(b), 0);
@@ -77,6 +86,14 @@ export default function DashboardOverview({
   ];
 
   if (isOwner) {
+    stats.unshift({
+      label: 'Available Capital',
+      value: `${currency} ${availableCapital.toLocaleString()}`,
+      sub: `Stock: ${currency} ${inventoryCapital.toLocaleString()} + Cash: ${currency} ${cashCollected.toLocaleString()} - Exp: ${currency} ${totalExpenses.toLocaleString()}`,
+      icon: Wallet,
+      color: 'bg-amber-500/15 text-amber-700 border-amber-300',
+      tab: 'analytics'
+    });
     stats.push(
       {
         label: 'Daily Expenses',
