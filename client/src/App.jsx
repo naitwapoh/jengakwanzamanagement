@@ -10,6 +10,7 @@ const CustomerLedger = React.lazy(() => import('./components/CustomerLedger'));
 const ProcurementManager = React.lazy(() => import('./components/ProcurementManager'));
 const ExpenseTracker = React.lazy(() => import('./components/ExpenseTracker'));
 const AnalyticsDashboard = React.lazy(() => import('./components/AnalyticsDashboard'));
+const Workers = React.lazy(() => import('./components/Workers'));
 const SettingsManager = React.lazy(() => import('./components/SettingsManager'));
 const DocumentPrintModal = React.lazy(() => import('./components/DocumentPrintModal'));
 const ProformaManager = React.lazy(() => import('./components/ProformaManager'));
@@ -529,6 +530,19 @@ export default function App() {
     );
   }
 
+  const workerProps={
+    users,
+    async onCreateUser(data){
+      const created=await api.createUser(data);
+      setUsers(prev=>[...prev,created]);
+      return created;
+    },
+    async onDeleteUser(id){
+      await api.deleteUser(id);
+      setUsers(prev=>prev.filter(u=>u.id!==id));
+    }
+  };
+
   // Gateway: If not authenticated, require Owner PIN or Staff selection
   if (!isAuthenticated) {
     return (
@@ -601,9 +615,9 @@ export default function App() {
 
       <React.Suspense fallback={<p className="p-5">Loading…</p>}>
       <main className="flex-1 overflow-x-hidden p-3 sm:p-4 max-w-[1600px] w-full mx-auto">
-        {(currentUser.role !== 'admin' || activeTab==='dashboard') &&
+        {(currentUser.role !== 'admin' || ['dashboard','workers'].includes(activeTab)) &&
           <ShiftPanel key={currentUser.id} user={currentUser} shops={shops} />}
-        {(activeTab === 'dashboard' || activeTab === 'capital') && (
+        {activeTab === 'dashboard' && (
           <DashboardOverview
             products={products}
             sales={sales}
@@ -742,28 +756,15 @@ export default function App() {
           </>
         )}
 
+        {activeTab === 'workers' && currentUser.role === 'admin' && (
+          <Workers directory shops={shops} {...workerProps} />
+        )}
+
         {activeTab === 'settings' && currentUser?.role === 'admin' && (
           <SettingsManager
             settings={settings}
             shops={shops}
-            users={users}
-            onCreateUser={async (userData) => {
-              const created = await api.createUser(userData);
-              setUsers(prev => {
-                const updated = [...prev, created];
-
-                return updated;
-              });
-              return created;
-            }}
-            onDeleteUser={async (userId) => {
-              await api.deleteUser(userId);
-              setUsers(prev => {
-                const updated = prev.filter(u => String(u.id) !== String(userId));
-
-                return updated;
-              });
-            }}
+            {...workerProps}
             onSaveSettings={handleSaveSettings}
             onCreateShop={handleCreateShop}
           />
