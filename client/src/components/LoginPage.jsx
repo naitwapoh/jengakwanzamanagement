@@ -1,28 +1,22 @@
 import React, { useState } from 'react';
 import { 
   Lock, 
-  ShieldCheck, 
-  Users, 
+  User, 
   AlertCircle, 
   Eye, 
   EyeOff, 
   LogIn,
-  RefreshCw,
-  Phone,
-  Mail,
-  MapPin
+  RefreshCw
 } from 'lucide-react';
 import api from '../api';
 
 export default function LoginPage({ users = [], settings, onLogin }) {
-  // Selected Role: 'admin' (Store Owner) or 'cashier' (Employee / Staff)
-  const [selectedRole, setSelectedRole] = useState('admin');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  // Default fallback user profiles
   const adminUser = users.find(u => u.role === 'admin' || u.role === 'owner') || {
     id: 'usr-admin',
     username: 'admin',
@@ -39,86 +33,68 @@ export default function LoginPage({ users = [], settings, onLogin }) {
     assignedShopId: 'shop-main'
   };
 
-  const managerUser = users.find(u => u.role === 'manager') || {
-    id: 'usr-manager',
-    username: 'manager',
-    name: 'Store Manager',
-    role: 'manager',
-    assignedShopId: 'shop-main'
-  };
-
   const handleSignIn = async (e) => {
     e.preventDefault();
     setError('');
 
-    if (!password.trim()) {
-      setError('Please type your password');
+    const cleanUsername = username.trim().toLowerCase();
+    const cleanPassword = password.trim();
+
+    if (!cleanUsername) {
+      setError('Please enter your username');
+      return;
+    }
+
+    if (!cleanPassword) {
+      setError('Please enter your password');
       return;
     }
 
     setLoading(true);
 
     try {
-      if (selectedRole === 'admin') {
-        // 1. Verify via API
-        try {
-          const res = await api.loginUser({ username: 'admin', password });
-          if (res && res.id && (res.role === 'admin' || res.role === 'owner')) {
-            onLogin(res);
-            return;
-          }
-        } catch (apiErr) {
-          // Fall back to local check
-        }
-
-        // 2. Check against admin password
-        const cleanPassword = password.trim();
-        if (
-          cleanPassword === 'RUMULI2026' || 
-          cleanPassword.toUpperCase() === 'RUMULI2026' ||
-          cleanPassword === adminUser.password
-        ) {
-          onLogin(adminUser);
+      // 1. Verify via API
+      try {
+        const res = await api.loginUser({ username: cleanUsername, password: cleanPassword });
+        if (res && res.id) {
+          onLogin(res);
           return;
         }
-
-        setError('Incorrect password for Store Owner. Please try again.');
-        setLoading(false);
-      } else {
-        // Employee Sign In
-        try {
-          const res = await api.loginUser({ username: 'cashier', password });
-          if (res && res.id) {
-            onLogin({ ...res, role: 'cashier' });
-            return;
-          }
-        } catch (apiErr) {
-          // Fall back to local check
-        }
-
-        const cleanPassword = password.trim();
-
-        // Check matched employee in stored list
-        const matchedStaff = users.find(u => 
-          u.role !== 'admin' && (u.password === cleanPassword || u.password === 'KAZINI2026')
-        );
-
-        if (
-          cleanPassword === 'KAZINI2026' || 
-          cleanPassword.toUpperCase() === 'KAZINI2026' ||
-          cleanPassword === cashierUser.password ||
-          cleanPassword === managerUser.password
-        ) {
-          onLogin(matchedStaff || cashierUser);
-          return;
-        }
-
-        setError('Incorrect password for Employee. Please try again.');
-        setLoading(false);
+      } catch (apiErr) {
+        // Fall back to local check
       }
+
+      // 2. Admin credentials: username "admin", password "rumuli2026"
+      if (
+        cleanUsername === 'admin' &&
+        (cleanPassword.toLowerCase() === 'rumuli2026' || cleanPassword === adminUser.password)
+      ) {
+        onLogin(adminUser);
+        return;
+      }
+
+      // 3. Employee / stored user fallback
+      const matchedUser = users.find(
+        u =>
+          (u.username || '').toLowerCase() === cleanUsername &&
+          (u.password === cleanPassword || (u.role !== 'admin' && cleanPassword.toUpperCase() === 'KAZINI2026'))
+      );
+
+      if (matchedUser) {
+        onLogin(matchedUser);
+        return;
+      }
+
+      if (cleanUsername === 'cashier' && cleanPassword.toUpperCase() === 'KAZINI2026') {
+        onLogin(cashierUser);
+        return;
+      }
+
+      setError('Invalid username or password. Please try again.');
+      setLoading(false);
     } catch (err) {
       console.error('Login error:', err);
-      setError('Authentication failed. Please verify your password.');
+      setError('Authentication failed. Please try again.');
       setLoading(false);
     }
   };
@@ -162,49 +138,7 @@ export default function LoginPage({ users = [], settings, onLogin }) {
           </p>
         </div>
 
-        {/* ROLE SELECTION */}
-        <div className="p-4 bg-slate-950/60 border-b border-slate-800 space-y-2">
-          <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider text-center">
-            Select Role
-          </label>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedRole('admin');
-                setPassword('');
-                setError('');
-              }}
-              className={`py-3 px-3 rounded-2xl text-xs font-black transition flex flex-col items-center justify-center space-y-1.5 cursor-pointer border ${
-                selectedRole === 'admin'
-                  ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-lg shadow-amber-500/20'
-                  : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white hover:border-slate-700'
-              }`}
-            >
-              <ShieldCheck className="w-5 h-5" />
-              <span>Store Owner</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedRole('cashier');
-                setPassword('');
-                setError('');
-              }}
-              className={`py-3 px-3 rounded-2xl text-xs font-black transition flex flex-col items-center justify-center space-y-1.5 cursor-pointer border ${
-                selectedRole === 'cashier'
-                  ? 'bg-blue-500 text-white border-blue-400 shadow-lg shadow-blue-500/20'
-                  : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white hover:border-slate-700'
-              }`}
-            >
-              <Users className="w-5 h-5" />
-              <span>Employee</span>
-            </button>
-          </div>
-        </div>
-
-        {/* PASSWORD FORM */}
+        {/* LOGIN FORM (Username & Password only) */}
         <form onSubmit={handleSignIn} className="p-5 sm:p-6 space-y-4">
           
           {/* Error Message */}
@@ -217,13 +151,33 @@ export default function LoginPage({ users = [], settings, onLogin }) {
 
           <div>
             <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase tracking-wider">
+              Username
+            </label>
+            <div className="relative">
+              <User className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                autoFocus
+                required
+                value={username}
+                onChange={(e) => {
+                  setUsername(e.target.value);
+                  setError('');
+                }}
+                placeholder="Enter username..."
+                className="w-full pl-10 pr-4 py-3 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500 transition"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase tracking-wider">
               Password
             </label>
             <div className="relative">
               <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type={showPassword ? 'text' : 'password'}
-                autoFocus
                 required
                 value={password}
                 onChange={(e) => {
@@ -246,12 +200,8 @@ export default function LoginPage({ users = [], settings, onLogin }) {
 
           <button
             type="submit"
-            disabled={loading || !password}
-            className={`w-full py-3.5 rounded-xl font-black text-xs uppercase tracking-wider flex items-center justify-center space-x-2 shadow-lg transition disabled:opacity-40 cursor-pointer ${
-              selectedRole === 'admin'
-                ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-amber-500/25'
-                : 'bg-blue-500 hover:bg-blue-400 text-white shadow-blue-500/25'
-            }`}
+            disabled={loading || !username || !password}
+            className="w-full py-3.5 rounded-xl font-black text-xs uppercase tracking-wider flex items-center justify-center space-x-2 shadow-lg transition disabled:opacity-40 cursor-pointer bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-amber-500/25"
           >
             {loading ? (
               <>
@@ -261,36 +211,12 @@ export default function LoginPage({ users = [], settings, onLogin }) {
             ) : (
               <>
                 <LogIn className="w-4 h-4" />
-                <span>Sign In as {selectedRole === 'admin' ? 'Store Owner' : 'Employee'}</span>
+                <span>Sign In</span>
               </>
             )}
           </button>
         </form>
 
-      </div>
-
-      {/* Official Business Contact & Support Card */}
-      <div className="mt-5 w-full max-w-sm bg-slate-900/80 border border-slate-800 rounded-2xl p-4 text-center z-10 text-xs shadow-xl backdrop-blur-xs space-y-2">
-        <div className="text-[10px] uppercase tracking-wider text-amber-400 font-extrabold">
-          Owner & Head Office Contacts
-        </div>
-        <div className="flex items-center justify-center space-x-1.5 text-slate-300 font-bold">
-          <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-          <span>P.O.BOX 14991 ARUSHA</span>
-        </div>
-        <div className="flex items-center justify-center space-x-1.5 text-slate-300 font-bold">
-          <Phone className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-          <span>0788989889 / 0713550104</span>
-        </div>
-        <div className="flex items-center justify-center space-x-1.5 text-slate-400">
-          <Mail className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-          <a href="mailto:jengakwanzaltd@gmail.com" className="text-slate-300 hover:text-amber-400 font-medium transition">
-            jengakwanzaltd@gmail.com
-          </a>
-        </div>
-        <div className="text-[10px] text-slate-500 pt-1 border-t border-slate-800/80">
-          {settings?.copyrightNotice || '© 2026 JENGA KWANZA HARDWARE & STORES. All Rights Reserved.'}
-        </div>
       </div>
 
     </div>
