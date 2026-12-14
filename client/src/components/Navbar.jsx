@@ -23,7 +23,9 @@ import {
   CheckCircle2,
   Clock,
   X,
-  HardDrive
+  HardDrive,
+  LayoutDashboard,
+  Menu
 } from 'lucide-react';
 
 export default function Navbar({
@@ -46,11 +48,13 @@ export default function Navbar({
   onTriggerSync
 }) {
   const [isSyncModalOpen, setIsSyncModalOpen] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const currentShop = shops.find(s => s.id === currentShopId);
   const isOwner = currentUser?.role === 'admin';
 
   // All available system modules
   const allNavItems = [
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, ownerOnly: false },
     { id: 'pos', label: 'Point of Sale (POS)', icon: ShoppingCart, badge: cartCount > 0 ? cartCount : null, color: 'bg-emerald-500', ownerOnly: false },
     { id: 'proformas', label: 'Proforma Invoices', icon: FileText, badge: proformasCount > 0 ? proformasCount : null, color: 'bg-amber-500', ownerOnly: false },
     { id: 'deliveries', label: 'Delivery Notes', icon: Truck, badge: deliveriesCount > 0 ? deliveriesCount : null, color: 'bg-blue-500', ownerOnly: false },
@@ -59,183 +63,185 @@ export default function Navbar({
     { id: 'procurement', label: 'Suppliers & POs', icon: Boxes, ownerOnly: true },
     { id: 'expenses', label: 'Daily Expenses', icon: Receipt, ownerOnly: true },
     { id: 'analytics', label: 'Reports & P&L', icon: BarChart3, ownerOnly: true },
-    { id: 'settings', label: 'Settings & Backup', icon: Settings, ownerOnly: true },
+    { id: 'settings', label: 'Settings', icon: Settings, ownerOnly: true },
   ];
 
   // Restrict items if logged in as employee / cashier
   const navItems = isOwner ? allNavItems : allNavItems.filter(item => !item.ownerOnly);
 
-  return (
-    <header className="bg-slate-900 text-white sticky top-0 z-40 shadow-md select-none">
-      {/* Top Banner: Brand + Network Status + Shop Switcher + User Info */}
-      <div className="px-3 sm:px-4 py-2 sm:py-2.5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
-        {/* Brand & Logo */}
-        <div className="flex items-center space-x-2 sm:space-x-3">
-          <div className="h-8 sm:h-10 px-1.5 sm:px-2 rounded-xl bg-[#082825] border border-slate-700/70 flex items-center justify-center overflow-hidden shadow-sm shrink-0">
-            <img 
-              src="/logo.png" 
-              alt="Jenga Kwanza Logo" 
-              className="h-6 sm:h-8 w-auto max-w-[100px] sm:max-w-[130px] object-contain"
-              onError={(e) => {
-                e.currentTarget.style.display = 'none';
-              }}
-            />
-          </div>
-          <div>
-            <div className="flex items-center space-x-1.5 sm:space-x-2">
-              <span className="font-extrabold text-sm sm:text-lg tracking-wide text-white uppercase">
-                Jenga Kwanza
-              </span>
-              <span className="text-[9px] sm:text-[10px] font-semibold bg-amber-500/20 text-amber-400 border border-amber-500/30 px-1.5 sm:px-2 py-0.2 rounded-full uppercase tracking-wider">
-                {isOwner ? '👑 Owner' : '👷 Staff'}
-              </span>
-            </div>
-            <p className="hidden sm:block text-[11px] text-slate-400 font-medium">Hardware & Multi-Shop Business Management</p>
-          </div>
+  const SidebarContent = () => (
+    <div className="flex flex-col h-full bg-slate-900 text-white select-none">
+      {/* Brand & Logo */}
+      <div className="p-4 border-b border-slate-800 flex items-center space-x-3">
+        <div className="h-10 px-2 rounded-xl bg-[#082825] border border-slate-700/70 flex items-center justify-center overflow-hidden shadow-sm shrink-0">
+          <img
+            src="/logo.png"
+            alt="Jenga Kwanza Logo"
+            className="h-7 w-auto max-w-[110px] object-contain"
+            onError={(e) => {
+              e.currentTarget.style.display = 'none';
+            }}
+          />
         </div>
+        <div className="min-w-0">
+          <div className="font-extrabold text-sm tracking-wide text-white uppercase truncate">
+            Jenga Kwanza
+          </div>
+          <span className="inline-block text-[10px] font-semibold bg-amber-500/20 text-amber-400 border border-amber-500/30 px-2 py-0.2 rounded-full uppercase tracking-wider mt-0.5">
+            {isOwner ? '👑 Owner' : '👷 Staff'}
+          </span>
+        </div>
+      </div>
 
-        {/* Center / Right controls */}
-        <div className="flex items-center space-x-1.5 sm:space-x-2.5 ml-auto">
-          
-          {/* Offline / Online Network Status Badge */}
-          {!isOnline ? (
+      {/* Shop Switcher */}
+      {shops.length > 0 && (
+        <div className="px-3 py-3 border-b border-slate-800/80">
+          <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 px-1">
+            Active Branch
+          </label>
+          <select
+            value={currentShopId}
+            onChange={(e) => onSelectShop(e.target.value)}
+            className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+          >
+            {isOwner && <option value="all">All Branches</option>}
+            {shops.map(s => (
+              <option key={s.id} value={s.id}>{s.name}</option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      {/* Vertical Left Navigation Menu */}
+      <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-1">
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const isActive = activeTab === item.id;
+          return (
             <button
-              onClick={() => setIsSyncModalOpen(true)}
-              className="flex items-center space-x-1.5 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-bold hover:bg-amber-500/25 transition cursor-pointer shadow-xs"
-              title="Working in Offline Mode. Click to view pending sync details."
+              key={item.id}
+              onClick={() => {
+                onSelectTab(item.id);
+                setIsMobileMenuOpen(false);
+              }}
+              className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                isActive
+                  ? 'bg-amber-500 text-slate-950 shadow-md font-bold'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800/80'
+              }`}
             >
-              <WifiOff className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
-              <span className="text-[11px] sm:text-xs">Offline</span>
-              {pendingCount > 0 && (
-                <span className="bg-amber-500 text-slate-950 px-1.5 py-0.2 rounded-full text-[10px] font-black">
-                  {pendingCount}
+              <div className="flex items-center space-x-2.5 min-w-0">
+                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-slate-950' : 'text-slate-400'}`} />
+                <span className="truncate">{item.label}</span>
+              </div>
+              {item.badge && (
+                <span className={`ml-2 text-[10px] px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
+                  isActive ? 'bg-slate-950 text-amber-400' : 'bg-amber-500 text-slate-950'
+                }`}>
+                  {item.badge}
                 </span>
               )}
             </button>
-          ) : isSyncing ? (
-            <button
-              onClick={() => setIsSyncModalOpen(true)}
-              className="flex items-center space-x-1.5 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl bg-blue-500/20 border border-blue-500/40 text-blue-300 text-xs font-bold cursor-pointer"
-            >
-              <RefreshCw className="w-3.5 h-3.5 text-blue-400 animate-spin" />
-              <span className="text-[11px] sm:text-xs">Syncing ({pendingCount})...</span>
-            </button>
-          ) : pendingCount > 0 ? (
-            <button
-              onClick={() => {
-                if (onTriggerSync) onTriggerSync();
-                else setIsSyncModalOpen(true);
-              }}
-              className="flex items-center space-x-1.5 px-2.5 py-1 sm:py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 text-amber-300 text-xs font-bold transition cursor-pointer shadow-xs active:scale-95"
-              title="Click to sync offline transactions now"
-            >
-              <RefreshCw className="w-3.5 h-3.5 text-amber-400" />
-              <span className="text-[11px] sm:text-xs">Sync ({pendingCount})</span>
-            </button>
-          ) : (
-            <button
-              onClick={() => setIsSyncModalOpen(true)}
-              className="hidden sm:flex items-center space-x-1.5 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-medium hover:bg-emerald-500/20 transition cursor-pointer"
-              title="Connected to server. All transactions synced."
-            >
-              <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block animate-pulse"></span>
-              <span className="text-[11px] sm:text-xs font-semibold">Online</span>
-            </button>
+          );
+        })}
+      </nav>
+
+      {/* Bottom Status & User */}
+      <div className="p-3 border-t border-slate-800 space-y-2.5 bg-slate-950/50">
+        <button
+          onClick={() => setIsSyncModalOpen(true)}
+          className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+            !isOnline
+              ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+              : pendingCount > 0
+              ? 'bg-blue-500/15 text-blue-300 border-blue-500/30'
+              : 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20'
+          }`}
+        >
+          <span className="flex items-center space-x-2">
+            {!isOnline ? <WifiOff className="w-3.5 h-3.5" /> : <Wifi className="w-3.5 h-3.5" />}
+            <span>{!isOnline ? 'Offline Mode' : isSyncing ? 'Syncing...' : 'Online'}</span>
+          </span>
+          {pendingCount > 0 && (
+            <span className="bg-amber-500 text-slate-950 text-[10px] px-1.5 rounded-full font-black">
+              {pendingCount}
+            </span>
           )}
+        </button>
 
-          {/* Shop / Branch Switcher */}
-          <div className="flex items-center space-x-1.5 bg-slate-800/90 border border-slate-700/80 rounded-xl p-1 px-2 sm:px-3 shadow-inner max-w-[180px] sm:max-w-none">
-            <Store className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span className="hidden md:inline text-xs text-slate-400 font-medium">Branch:</span>
-            {isOwner ? (
-              <select 
-                value={currentShopId}
-                onChange={(e) => onSelectShop(e.target.value)}
-                className="bg-transparent text-xs font-semibold text-white focus:outline-none cursor-pointer pr-1 truncate max-w-[110px] sm:max-w-none"
-              >
-                <option value="all" className="bg-slate-900 text-white">🏢 All Branches</option>
-                {shops.map(shop => (
-                  <option key={shop.id} value={shop.id} className="bg-slate-900 text-white">
-                    {shop.isMain ? '⭐ ' : '🏬 '} {shop.name}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <span className="text-xs font-bold text-amber-300 truncate max-w-[120px] sm:max-w-none">
-                {currentShop?.name || 'Main Hardware'}
-              </span>
-            )}
+        <div className="flex items-center justify-between px-1">
+          <div className="min-w-0">
+            <div className="text-xs font-bold text-white truncate">{currentUser?.name || 'User'}</div>
+            <div className="text-[10px] text-slate-400 uppercase">{isOwner ? 'Store Owner' : currentUser?.role || 'Staff'}</div>
           </div>
-
-          {/* User Profile Info Pill */}
-          <div
-            className={`flex items-center space-x-1.5 sm:space-x-2 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl border text-left ${
-              isOwner 
-                ? 'bg-amber-500/10 border-amber-500/40' 
-                : 'bg-emerald-500/10 border-emerald-500/40'
-            }`}
-          >
-            <div className={`w-6 h-6 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center font-bold text-xs shrink-0 ${
-              isOwner ? 'bg-amber-500 text-slate-950 shadow-xs' : 'bg-emerald-500 text-slate-950 shadow-xs'
-            }`}>
-              {isOwner ? <ShieldCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <Users className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
-            </div>
-            <div className="hidden min-[420px]:block">
-              <div className="text-[11px] sm:text-xs font-bold text-white leading-tight truncate max-w-[80px] sm:max-w-[120px]">
-                {currentUser.name}
-              </div>
-              <div className="text-[9px] sm:text-[10px] capitalize flex items-center space-x-1">
-                <span className={`w-1 h-1 sm:w-1.5 sm:h-1.5 rounded-full inline-block animate-pulse ${isOwner ? 'bg-amber-400' : 'bg-emerald-400'}`}></span>
-                <span className={isOwner ? 'text-amber-400 font-semibold' : 'text-emerald-400 font-semibold'}>
-                  {isOwner ? 'Store Owner' : `${currentUser.role}`}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Log Out Button */}
           <button
             onClick={onLogout}
-            className="flex items-center space-x-1 bg-slate-800 hover:bg-red-950/80 hover:border-red-600/50 hover:text-red-300 text-slate-400 px-2 sm:px-3 py-1.5 sm:py-2 rounded-xl border border-slate-700 text-xs font-bold transition shadow-xs cursor-pointer shrink-0"
+            className="p-2 rounded-lg bg-slate-800 hover:bg-red-600 text-slate-300 hover:text-white transition cursor-pointer"
             title="Log Out"
           >
             <LogOut className="w-4 h-4" />
-            <span className="hidden sm:inline">Log Out</span>
           </button>
         </div>
       </div>
+    </div>
+  );
 
-      {/* Responsive Navigation Menu (Fits Phone, iPad & Laptop) */}
-      <div className="px-2 sm:px-4 py-1.5 border-t border-slate-800/60 bg-slate-900/95">
-        <nav className="grid grid-cols-2 sm:grid-cols-3 md:flex md:flex-wrap lg:flex-nowrap gap-1.5 w-full">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => onSelectTab(item.id)}
-                className={`flex items-center justify-center md:justify-start space-x-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-[11px] sm:text-xs font-semibold transition-all relative whitespace-nowrap ${
-                  isActive
-                    ? 'bg-amber-500 text-slate-950 shadow-md font-bold'
-                    : 'text-slate-300 hover:text-white hover:bg-slate-800/70 bg-slate-800/30 md:bg-transparent'
-                }`}
-              >
-                <Icon className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${isActive ? 'text-slate-950' : 'text-slate-400'}`} />
-                <span className="truncate">{item.label}</span>
-                {item.badge && (
-                  <span className={`ml-1 text-[10px] px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
-                    isActive ? 'bg-slate-950 text-amber-400' : 'bg-amber-500 text-slate-950'
-                  }`}>
-                    {item.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
-      </div>
+  return (
+    <>
+      {/* Desktop / iPad Fixed Left Sidebar */}
+      <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 md:left-0 z-40 border-r border-slate-800 shadow-xl">
+        <SidebarContent />
+      </aside>
 
+      {/* Mobile Top Bar */}
+      <header className="md:hidden bg-slate-900 text-white sticky top-0 z-40 px-3 py-2.5 border-b border-slate-800 flex items-center justify-between shadow-md">
+        <div className="flex items-center space-x-2.5">
+          <button
+            onClick={() => setIsMobileMenuOpen(true)}
+            className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-white cursor-pointer"
+            aria-label="Open menu"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+          <span className="font-extrabold text-sm tracking-wide uppercase">Jenga Kwanza</span>
+        </div>
+        <div className="flex items-center space-x-2">
+          <button
+            onClick={() => setIsSyncModalOpen(true)}
+            className={`p-2 rounded-lg border ${
+              !isOnline ? 'bg-amber-500/20 border-amber-500/40 text-amber-300' : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+            }`}
+          >
+            {!isOnline ? <WifiOff className="w-4 h-4" /> : <Wifi className="w-4 h-4" />}
+          </button>
+          <button
+            onClick={onLogout}
+            className="p-2 rounded-lg bg-slate-800 hover:bg-red-600 text-slate-300 hover:text-white"
+            title="Log Out"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
+        </div>
+      </header>
+
+      {/* Mobile Slide-Over Left Drawer */}
+      {isMobileMenuOpen && (
+        <div className="fixed inset-0 z-50 md:hidden flex">
+          <div
+            className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs"
+            onClick={() => setIsMobileMenuOpen(false)}
+          />
+          <div className="relative w-64 max-w-[80vw] h-full z-10 shadow-2xl">
+            <button
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="absolute top-3 right-3 p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white z-20"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <SidebarContent />
+          </div>
+        </div>
+      )}
       {/* Offline Status & Sync Management Modal */}
       {isSyncModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs animate-in fade-in duration-150">
@@ -371,6 +377,6 @@ export default function Navbar({
           </div>
         </div>
       )}
-    </header>
+    </>
   );
 }

@@ -12,6 +12,7 @@ import DocumentPrintModal from './components/DocumentPrintModal';
 import ProformaManager from './components/ProformaManager';
 import DeliveryManager from './components/DeliveryManager';
 import LoginPage from './components/LoginPage';
+import DashboardOverview from './components/DashboardOverview';
 import { 
   getActiveSupabaseUser, 
   supabaseSignOut, 
@@ -30,7 +31,7 @@ import { Loader2, WifiOff, CheckCircle2, RefreshCw } from 'lucide-react';
 
 export default function App() {
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('pos'); // pos | proformas | deliveries | inventory | debtors | procurement | expenses | analytics | settings
+  const [activeTab, setActiveTab] = useState('dashboard'); // pos | proformas | deliveries | inventory | debtors | procurement | expenses | analytics | settings
   const [currentShopId, setCurrentShopId] = useState('shop-main');
   
   // Offline & Synchronization State
@@ -723,7 +724,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-100 flex flex-col font-sans select-none">
+    <div className="min-h-screen bg-slate-100 flex flex-col font-sans select-none md:pl-64">
       
       {/* Global Navigation Bar */}
       <Navbar
@@ -779,7 +780,24 @@ export default function App() {
       )}
 
       {/* Main Module Content */}
-      <main className="flex-1 overflow-x-hidden">
+      <main className="flex-1 overflow-x-hidden p-3 sm:p-4 max-w-[1600px] w-full mx-auto">
+        {activeTab === 'dashboard' && (
+          <DashboardOverview
+            products={products}
+            sales={sales}
+            customers={customers}
+            suppliers={suppliers}
+            expenses={expenses}
+            proformas={proformas}
+            deliveryNotes={deliveryNotes}
+            purchases={purchases}
+            currentShopId={currentShopId}
+            currentUser={currentUser}
+            settings={settings}
+            onSelectTab={setActiveTab}
+          />
+        )}
+
         {activeTab === 'pos' && (
           <PosTerminal
             products={products}
