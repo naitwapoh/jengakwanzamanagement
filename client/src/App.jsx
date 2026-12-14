@@ -724,7 +724,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-100 flex flex-col font-sans select-none md:pl-64">
+    <div className="min-h-screen min-h-[100dvh] bg-slate-100 flex flex-col font-sans select-none md:pl-64 overflow-x-hidden">
       
       {/* Global Navigation Bar */}
       <Navbar

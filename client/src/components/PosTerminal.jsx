@@ -231,7 +231,7 @@ export default function PosTerminal({
   const grandTotal = netSubtotal + taxAmount;
 
   return (
-    <div className="flex-1 flex flex-col lg:flex-row h-[calc(100vh-105px)] overflow-hidden bg-slate-100 relative">
+    <div className="flex-1 flex flex-col lg:flex-row h-[calc(100dvh-80px)] md:h-[calc(100dvh-32px)] overflow-hidden bg-slate-100 relative rounded-2xl border border-slate-200 shadow-xs">
       
       {/* Mobile / Tablet Segment Switcher (Screens < lg) */}
       <div className="lg:hidden bg-slate-900 px-3 py-2 border-b border-slate-800 flex items-center justify-between gap-2 shadow-xs shrink-0">
