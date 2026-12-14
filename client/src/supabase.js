@@ -7,7 +7,9 @@ import { createClient } from '@supabase/supabase-js';
  * 2. In-App Setup (localStorage: jk_supabase_url, jk_supabase_anon_key)
  */
 
+export const cloudMode = import.meta.env.VITE_STORAGE_BACKEND === 'supabase';
 export const getSupabaseConfig = () => {
+  if (import.meta.env.VITE_STORAGE_BACKEND === 'postgres') return { url: '', anonKey: '', hasEnv: false, isConfigured: false };
   const envUrl = (import.meta.env.VITE_SUPABASE_URL || '').trim();
   const envKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
 
@@ -20,8 +22,8 @@ export const getSupabaseConfig = () => {
     console.warn('Cannot read localStorage for Supabase keys:', err);
   }
 
-  const url = envUrl || localUrl;
-  const anonKey = envKey || localKey;
+  const url = cloudMode ? envUrl : envUrl || localUrl;
+  const anonKey = cloudMode ? envKey : envKey || localKey;
 
   return {
     url,
@@ -174,25 +176,16 @@ export const formatSupabaseUser = (sbUser, session = null) => {
   const metadata = sbUser.user_metadata || {};
   const appMetadata = sbUser.app_metadata || {};
   
-  // Determine role: default to admin if email contains admin or owner, or from metadata
-  let role = metadata.role || appMetadata.role;
-  if (!role) {
-    const emailLower = (sbUser.email || '').toLowerCase();
-    if (emailLower.includes('admin') || emailLower.includes('owner') || emailLower.includes('director')) {
-      role = 'admin';
-    } else {
-      role = 'cashier';
-    }
-  }
+  const role = appMetadata.role;
+  if (!['admin','cashier','manager'].includes(role)) return null;
 
   return {
     id: sbUser.id,
     name: metadata.name || sbUser.email?.split('@')[0] || (role === 'admin' ? 'Store Owner' : 'Staff Member'),
     email: sbUser.email,
     role: role, // 'admin' | 'cashier' | 'manager'
-    assignedShopId: metadata.assignedShopId || 'shop-main',
-    isSupabase: true,
-    supabaseSession: session
+    assignedShopId: appMetadata.assignedShopId || 'shop-main',
+    isSupabase: true
   };
 };
 

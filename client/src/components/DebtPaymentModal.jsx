@@ -1,8 +1,12 @@
 import React, { useState } from 'react';
 import { X, CheckCircle, Smartphone, Banknote, CreditCard, AlertCircle } from 'lucide-react';
 
-export default function DebtPaymentModal({
-  isOpen,
+export default function DebtPaymentModal(props) {
+  if (!props.isOpen || !props.customer) return null;
+  return <DebtPaymentModalContent {...props} />;
+}
+
+function DebtPaymentModalContent({
   onClose,
   customer,
   currentShop,
@@ -10,7 +14,6 @@ export default function DebtPaymentModal({
   settings,
   onRecordPayment
 }) {
-  if (!isOpen || !customer) return null;
 
   const [amount, setAmount] = useState(customer.currentDebt || '');
   const [paymentMethod, setPaymentMethod] = useState('cash'); // cash | mpesa | bank

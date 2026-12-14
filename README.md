@@ -102,3 +102,24 @@ npm run dev
 - **Backend**: Node.js, Express 5, Atomic JSON Database Engine with transaction persistence in `./data/database.json`.
 - **Frontend**: React 19, Vite, Tailwind CSS, Lucide Icons.
 - **Printing**: Native browser 80mm thermal receipt and A4 invoice printer stylesheets.
+
+## Shared PostgreSQL storage
+
+Set the server environment variable DATABASE_URL to a private PostgreSQL connection URL. Set VITE_STORAGE_BACKEND=postgres for the client build and rebuild the project. All devices should open the same deployment. On first use the API creates jenga_state from the server JSON database. An existing row is preserved. If the current business records live in another deployment or browser, export and verify them before switching. Records in separate Supabase tables are not automatically migrated. Keep the database URL in hosting secrets.
+
+## Supabase Auth, Database, and Storage
+
+Use a dedicated Supabase project for this store. Apply `supabase_cloud.sql` in its SQL Editor before deploying. This integration uses the existing transactional PostgreSQL store and a public logo bucket. The older direct-browser SQL setup files serve a different client mode.
+
+1. In Authentication, create and confirm the owner's email/password account. Disable public user signups for this staff-only app.
+2. Assign that account the owner role in the SQL Editor, replacing the placeholder with the user's UUID from Authentication:
+
+   ```sql
+   update auth.users set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb)
+     || '{"role":"admin","assignedShopId":"all"}'::jsonb
+   where id = 'REPLACE-WITH-OWNER-UUID'::uuid;
+   ```
+
+3. Set the API service's private environment variables: `SUPABASE_URL`, `SUPABASE_SECRET_KEY` (Supabase secret key or service-role key), and `DATABASE_URL` (the project's PostgreSQL transaction pooler URL with TLS). Set `VITE_STORAGE_BACKEND=supabase` in the Vercel project environment. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (publishable or anon key) for the frontend build.
+4. Import the repository as one Vercel project with Root Directory set to the repository root. The checked-in vercel.json installs both lockfiles, builds client/dist and routes API requests to api/index.js. Deploy and sign in with the owner's email. In Settings create a worker with an email, password, and shop. Upload a PNG, JPEG, or WebP logo up to 2 MiB and save settings. The bucket is public for printing logos on receipts. Store only public business artwork there.
+5. Verify a test worker login, a sale across two devices, and the saved logo. Existing JSON passwords are not Supabase Auth accounts. Recreate staff in Auth and verify the existing business data before switching the live site.

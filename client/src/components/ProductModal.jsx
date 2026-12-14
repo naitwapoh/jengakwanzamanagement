@@ -11,7 +11,12 @@ import {
   Link as LinkIcon 
 } from 'lucide-react';
 
-export default function ProductModal({
+export default function ProductModal(props) {
+  if (!props.isOpen) return null;
+  return <ProductModalContent {...props} />;
+}
+
+function ProductModalContent({
   isOpen,
   onClose,
   product,
@@ -20,7 +25,6 @@ export default function ProductModal({
   onSave,
   settings
 }) {
-  if (!isOpen) return null;
 
   const isEditing = Boolean(product);
   const [imageMode, setImageMode] = useState('upload'); // 'upload' | 'url'

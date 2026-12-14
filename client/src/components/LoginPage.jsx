@@ -1,3 +1,4 @@
+import { cloudMode, supabaseSignIn } from '../supabase';
 import React, { useState } from 'react';
 import { 
   Lock, 
@@ -22,107 +23,18 @@ export default function LoginPage({ users = [], settings, onLogin }) {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  // Default fallback user profiles
-  const adminUser = users.find(u => u.role === 'admin' || u.role === 'owner') || {
-    id: 'usr-admin',
-    username: 'admin',
-    name: 'Store Owner / Director',
-    role: 'admin',
-    assignedShopId: 'all'
-  };
-
-  const cashierUser = users.find(u => u.role === 'cashier') || {
-    id: 'usr-cashier',
-    username: 'cashier',
-    name: 'Cashier 1',
-    role: 'cashier',
-    assignedShopId: 'shop-main'
-  };
-
-  const managerUser = users.find(u => u.role === 'manager') || {
-    id: 'usr-manager',
-    username: 'manager',
-    name: 'Store Manager',
-    role: 'manager',
-    assignedShopId: 'shop-main'
-  };
-
-  const handleSignIn = async (e) => {
-    e.preventDefault();
-    setError('');
-
-    if (!password.trim()) {
-      setError('Please type your password');
-      return;
-    }
-
+  const [username, setUsername] = useState(cloudMode ? '' : 'cashier');
+  async function handleSignIn(event) {
+    event.preventDefault();
     setLoading(true);
-
+    setError('');
     try {
-      if (selectedRole === 'admin') {
-        // 1. Verify via API
-        try {
-          const res = await api.loginUser({ username: 'admin', password });
-          if (res && res.id && (res.role === 'admin' || res.role === 'owner')) {
-            onLogin(res);
-            return;
-          }
-        } catch (apiErr) {
-          // Fall back to local check
-        }
-
-        // 2. Check against admin password
-        const cleanPassword = password.trim();
-        if (
-          cleanPassword === 'RUMULI2026' || 
-          cleanPassword.toUpperCase() === 'RUMULI2026' ||
-          cleanPassword === adminUser.password
-        ) {
-          onLogin(adminUser);
-          return;
-        }
-
-        setError('Incorrect password for Store Owner. Please try again.');
-        setLoading(false);
-      } else {
-        // Employee Sign In
-        try {
-          const res = await api.loginUser({ username: 'cashier', password });
-          if (res && res.id) {
-            onLogin({ ...res, role: 'cashier' });
-            return;
-          }
-        } catch (apiErr) {
-          // Fall back to local check
-        }
-
-        const cleanPassword = password.trim();
-
-        // Check matched employee in stored list
-        const matchedStaff = users.find(u => 
-          u.role !== 'admin' && (u.password === cleanPassword || u.password === 'KAZINI2026')
-        );
-
-        if (
-          cleanPassword === 'KAZINI2026' || 
-          cleanPassword.toUpperCase() === 'KAZINI2026' ||
-          cleanPassword === cashierUser.password ||
-          cleanPassword === managerUser.password
-        ) {
-          onLogin(matchedStaff || cashierUser);
-          return;
-        }
-
-        setError('Incorrect password for Employee. Please try again.');
-        setLoading(false);
-      }
-    } catch (err) {
-      console.error('Login error:', err);
-      setError('Authentication failed. Please verify your password.');
-      setLoading(false);
-    }
-  };
-
+      const user = cloudMode ? await supabaseSignIn(username,password) : await api.loginUser({ username: selectedRole === 'admin' ? 'admin' : username.trim(), password });
+      if (!user?.id || !cloudMode && (selectedRole === 'admin') !== (user.role === 'admin' || user.role === 'owner')) throw new Error('Check your username, role and password.');
+      onLogin(user);
+    } catch (error) { setError(error.message); }
+    finally { setLoading(false); }
+  }
   React.useEffect(() => {
     document.documentElement.style.backgroundColor = '#020617';
     document.body.style.backgroundColor = '#020617';
@@ -163,7 +75,7 @@ export default function LoginPage({ users = [], settings, onLogin }) {
         </div>
 
         {/* ROLE SELECTION */}
-        <div className="p-4 bg-slate-950/60 border-b border-slate-800 space-y-2">
+        {!cloudMode && <div className="p-4 bg-slate-950/60 border-b border-slate-800 space-y-2">
           <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider text-center">
             Select Role
           </label>
@@ -204,8 +116,10 @@ export default function LoginPage({ users = [], settings, onLogin }) {
           </div>
         </div>
 
+        }
         {/* PASSWORD FORM */}
         <form onSubmit={handleSignIn} className="p-5 sm:p-6 space-y-4">
+          {(cloudMode || selectedRole !== "admin") && <label>{cloudMode ? "Email" : "Worker username"} <input type={cloudMode ? "email" : "text"} required autoComplete="username" value={username} onChange={e => setUsername(e.target.value)} /></label>}
           
           {/* Error Message */}
           {error && (

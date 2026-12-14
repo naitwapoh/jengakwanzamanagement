@@ -1,3 +1,6 @@
+import { cloudRequest } from '../cloudApi';
+import { cloudMode, getSupabase } from '../supabase';
+import api from '../api';
 import React, { useState } from 'react';
 import { 
   Settings, 
@@ -110,6 +113,17 @@ export default function SettingsManager({
     reader.readAsText(file);
   };
 
+  const [workerMessage,setWorkerMessage] = useState('');
+  async function addWorker(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    try {
+      const result = await api.createUser(Object.fromEntries(new FormData(form)));
+      if (!result.id) throw new Error(result.error || 'Unable to save worker');
+      form.reset();
+      setWorkerMessage('Worker added. They can sign in with their assigned credentials.');
+    } catch (error) { setWorkerMessage(error.message); }
+  }
   return (
     <div className="p-6 max-w-5xl mx-auto space-y-6">
       
@@ -143,6 +157,15 @@ export default function SettingsManager({
       )}
 
       {/* Settings Form */}
+      <form onSubmit={addWorker} className="grid gap-3 p-6 bg-white rounded-xl border">
+        <h3 className="font-bold">Add a worker</h3>
+        <label>Name <input required name="name" /></label>
+        <label>{cloudMode ? "Worker email" : "Worker username"} <input required type={cloudMode ? "email" : "text"} name={cloudMode ? "email" : "username"} /></label>
+        <label>Worker password <input required type="password" name="password" autoComplete="new-password" /></label>
+        <label>Shop <select required name="assignedShopId">{shops.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+        {!cloudMode && <label>Your owner password <input required type="password" name="ownerPassword" /></label>}
+        <button>Add worker</button><p role="status">{workerMessage}</p>
+      </form>
       <form onSubmit={handleSubmitSettings} className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-6">
         
         {/* Business Profile */}
@@ -338,9 +361,16 @@ export default function SettingsManager({
                       type="file"
                       accept="image/*"
                       className="hidden"
-                      onChange={(e) => {
+                      onChange={async (e) => {
                         const file = e.target.files?.[0];
-                        if (file) {
+                        if (file && cloudMode) {
+                          try {
+                            const bucket = getSupabase().storage.from("business-logos");
+                            const { data, error } = await bucket.upload(crypto.randomUUID(), file, {contentType:file.type});
+                            if (error) throw error;
+                            setFormData(prev => ({...prev, logo:bucket.getPublicUrl(data.path).data.publicUrl}));
+                          } catch (error) { alert(error.message); }
+                        } else if (file) {
                           const reader = new FileReader();
                           reader.onload = (ev) => {
                             setFormData({ ...formData, logo: ev.target?.result });
@@ -574,7 +604,7 @@ export default function SettingsManager({
         </div>
       </div>
 
-      {/* Supabase Cloud Authentication & Database Connection */}
+      {!cloudMode && (
       <div className="bg-slate-900 text-white p-6 rounded-2xl shadow-md space-y-4 border border-slate-800">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -682,6 +712,7 @@ export default function SettingsManager({
         </form>
       </div>
 
+      )}
       {/* Database Backup & Disaster Recovery */}
       <div className="bg-slate-900 text-white p-6 rounded-2xl shadow-md space-y-4">
         <div>
@@ -698,6 +729,17 @@ export default function SettingsManager({
           {/* Export */}
           <a
             href={exportUrl}
+            onClick={async event => {
+              if (!cloudMode) return;
+              event.preventDefault();
+              try {
+                const backup = await cloudRequest('system/export');
+                const url = URL.createObjectURL(new Blob([JSON.stringify(backup)], {type:'application/json'}));
+                const link = document.createElement('a');
+                link.href=url; link.download='jenga-backup.json'; link.click();
+                setTimeout(() => URL.revokeObjectURL(url),1000);
+              } catch (error) { alert(error.message); }
+            }}
             download
             className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center space-x-2 transition"
           >

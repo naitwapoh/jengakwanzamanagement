@@ -1,3 +1,5 @@
+import { cloudApi } from './cloudApi';
+import { cloudMode } from './supabase';
 // Centralized API Client for Jenga Kwanza System
 // Supports Direct Supabase Cloud Backend + Local API + Full Offline Resilience & Auto-Sync
 
@@ -1572,4 +1574,5 @@ export const api = {
   exportBackupUrl: `${API_BASE}/system/export`
 };
 
+if (cloudMode) Object.assign(api,cloudApi);
 export default api;

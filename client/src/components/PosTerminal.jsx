@@ -224,9 +224,9 @@ export default function PosTerminal({
 
   // Totals calculations
   const subtotal = cart.reduce((sum, item) => sum + (item.quantity * item.unitPrice), 0);
-  const discountTotal = cart.reduce((sum, item) => sum + item.discount, 0);
+  const discountTotal = cart.reduce((sum, item) => sum + Math.min(item.discount, item.quantity * item.unitPrice), 0);
   const netSubtotal = Math.max(0, subtotal - discountTotal);
-  const taxRate = taxEnabled ? (settings.taxRate || 16) : 0;
+  const taxRate = taxEnabled ? (settings.taxRate ?? 18) : 0;
   const taxAmount = taxEnabled ? Math.round((netSubtotal * taxRate) / 100) : 0;
   const grandTotal = netSubtotal + taxAmount;
 
@@ -629,7 +629,7 @@ export default function PosTerminal({
                   onChange={(e) => setTaxEnabled(e.target.checked)}
                   className="rounded text-amber-500 focus:ring-amber-400"
                 />
-                <span className="text-[11px] font-medium">Apply VAT ({settings.taxRate || 16}%):</span>
+                <span className="text-[11px] font-medium">Apply VAT ({settings.taxRate ?? 18}%):</span>
               </label>
               <span className="font-semibold text-slate-800">
                 {settings.currencySymbol} {taxAmount.toLocaleString()}
@@ -696,7 +696,8 @@ export default function PosTerminal({
       )}
 
       {/* Checkout Modal */}
-      <CheckoutModal
+      {isCheckoutOpen && <CheckoutModal
+        taxEnabled={taxEnabled} onTaxChange={setTaxEnabled}
         isOpen={isCheckoutOpen}
         onClose={() => setIsCheckoutOpen(false)}
         cart={cart}
@@ -715,7 +716,7 @@ export default function PosTerminal({
           setMobileTab('catalog');
           return saleResult;
         }}
-      />
+      />}
 
     </div>
   );

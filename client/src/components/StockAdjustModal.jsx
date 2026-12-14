@@ -1,8 +1,12 @@
 import React, { useState } from 'react';
 import { X, RefreshCw, AlertTriangle, Check } from 'lucide-react';
 
-export default function StockAdjustModal({
-  isOpen,
+export default function StockAdjustModal(props) {
+  if (!props.isOpen || !props.product) return null;
+  return <StockAdjustModalContent {...props} />;
+}
+
+function StockAdjustModalContent({
   onClose,
   product,
   currentShopId,
@@ -10,7 +14,6 @@ export default function StockAdjustModal({
   currentUser,
   onAdjust
 }) {
-  if (!isOpen || !product) return null;
 
   const initialShopId = currentShopId !== 'all' ? currentShopId : shops[0]?.id;
   const [selectedShopId, setSelectedShopId] = useState(initialShopId);

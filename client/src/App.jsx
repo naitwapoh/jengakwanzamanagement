@@ -1,3 +1,4 @@
+import { cloudMode } from './supabase';
 import React, { useState, useEffect, useCallback } from 'react';
 import { api } from './api';
 import Navbar from './components/Navbar';
@@ -42,6 +43,7 @@ export default function App() {
   // Authentication State
   const [isAuthenticated, setIsAuthenticated] = useState(() => {
     try {
+      if (cloudMode) return false;
       const stored = localStorage.getItem('jk_auth_user');
       return !!stored;
     } catch {
@@ -200,7 +202,8 @@ export default function App() {
   };
 
   useEffect(() => {
-    loadData();
+    if (!cloudMode) loadData();
+    else setLoading(false);
 
     // Check & restore existing Supabase session if any
     getActiveSupabaseUser().then(sbUser => {
@@ -215,12 +218,15 @@ export default function App() {
 
     // Listen to Supabase auth events
     const unsubscribe = onSupabaseAuthStateChange((event, sbUser) => {
-      if (event === 'SIGNED_IN' && sbUser) {
+      if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && sbUser) {
         setCurrentUser(sbUser);
         setIsAuthenticated(true);
         try {
           localStorage.setItem('jk_auth_user', JSON.stringify(sbUser));
         } catch (e) {}
+      } else if (cloudMode && !sbUser) {
+        setIsAuthenticated(false);
+        localStorage.removeItem('jk_auth_user');
       } else if (event === 'SIGNED_OUT') {
         const stored = localStorage.getItem('jk_auth_user');
         if (stored) {
@@ -240,9 +246,11 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => { if (cloudMode && isAuthenticated) loadData(); }, [isAuthenticated, currentUser?.id]);
+
   // Offline Sync Trigger
   const triggerSync = useCallback(async () => {
-    if (isSyncing) return;
+    if (cloudMode || isSyncing) return;
     setIsSyncing(true);
     try {
       const res = await syncOfflineQueue(api);
@@ -473,6 +481,7 @@ export default function App() {
 
   const handleConvertToSale = async (proforma) => {
     const salePayload = {
+      id: 'INV-' + proforma.id,
       shopId: proforma.shopId || currentShop.id,
       shopName: proforma.shopName || currentShop.name,
       cashierId: currentUser.id,

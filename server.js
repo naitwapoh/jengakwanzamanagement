@@ -3,6 +3,11 @@ const cors = require('cors');
 const fs = require('fs');
 const path = require('path');
 
+// Load local settings when launched through npm start; hosting supplies its own environment.
+if (!process.env.VERCEL && fs.existsSync(path.join(__dirname, '.env'))) {
+  process.loadEnvFile(path.join(__dirname, '.env'));
+}
+
 const app = express();
 const PORT = process.env.PORT || 5000;
 const isVercel = Boolean(process.env.VERCEL || process.env.NOW_REGION);
@@ -259,22 +264,6 @@ class JsonDB {
         }
       });
 
-      // Ensure fixed users passwords remain accessible
-      if (Array.isArray(this.data.users)) {
-        const admin = this.data.users.find(u => u.role === 'admin' || u.id === 'usr-admin');
-        if (admin && admin.password !== 'RUMULI2026') {
-          admin.password = 'RUMULI2026';
-          modified = true;
-        }
-        const staff = this.data.users.filter(u => u.role !== 'admin');
-        staff.forEach(s => {
-          if (!s.password || s.password === '1234') {
-            s.password = 'KAZINI2026';
-            modified = true;
-          }
-        });
-      }
-
       if (modified) {
         this.saveAtomic();
       }
@@ -369,21 +358,61 @@ class JsonDB {
   }
 }
 
-const db = new JsonDB(DB_FILE);
+const fileStore = new JsonDB(DB_FILE);
+const { Pool } = require('pg');
+const pool = process.env.DATABASE_URL ? new Pool({ connectionString: process.env.DATABASE_URL }) : null;
+pool?.on('error', error => console.error('Idle database connection closed:', error.message));
+let ready;
+async function initialize() {
+  await pool.query('CREATE TABLE IF NOT EXISTS jenga_state (id integer PRIMARY KEY, records jsonb NOT NULL)');
+  await pool.query('INSERT INTO jenga_state VALUES (1,$1) ON CONFLICT DO NOTHING', [fileStore.data]);
+}
+function withStore(handler) {
+  return async (req, res) => {
+    if (!pool) {
+      if (isVercel) return res.status(503).json({error: 'Set DATABASE_URL for durable storage.'});
+      return handler(req, res, fileStore);
+    }
+    ready ??= initialize().catch(error => { ready = null; throw error; });
+    await ready;
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const write = !['GET','HEAD'].includes(req.method);
+      const result = await client.query('SELECT records FROM jenga_state WHERE id=1' + (write ? ' FOR UPDATE' : ''));
+      const db = Object.create(fileStore);
+      db.data = result.rows[0].records;
+      db.saveAtomic = () => {};
+      let body, method;
+      const reply = Object.create(res);
+      reply.send = value => { method = 'send'; body = value; };
+      reply.json = value => { method = 'json'; body = value; };
+      handler(req, reply, db);
+      if (write && reply.statusCode < 400) await client.query('UPDATE jenga_state SET records=$1 WHERE id=1',[db.data]);
+      await client.query('COMMIT');
+      res.status(reply.statusCode)[method](body);
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally { client.release(); }
+  };
+}
+
+require('./supabase-access')(app);
 
 // ================= API ROUTES =================
 
 // Health check
-app.get('/api/health', (req, res) => {
+app.get('/api/health', withStore((req, res, db) => {
   res.json({ status: 'ok', time: new Date().toISOString() });
-});
+}));
 
 // --- Shops / Branches ---
-app.get('/api/shops', (req, res) => {
+app.get('/api/shops', withStore((req, res, db) => {
   res.json(db.get('shops'));
-});
+}));
 
-app.post('/api/shops', (req, res) => {
+app.post('/api/shops', withStore((req, res, db) => {
   const shops = db.get('shops');
   const newShop = {
     id: `shop-${Date.now()}`,
@@ -399,23 +428,23 @@ app.post('/api/shops', (req, res) => {
   shops.push(newShop);
   db.set('shops', shops);
   res.status(201).json(newShop);
-});
+}));
 
-app.put('/api/shops/:id', (req, res) => {
+app.put('/api/shops/:id', withStore((req, res, db) => {
   const shops = db.get('shops');
   const index = shops.findIndex(s => s.id === req.params.id);
   if (index === -1) return res.status(404).json({ error: 'Shop not found' });
   shops[index] = { ...shops[index], ...req.body };
   db.set('shops', shops);
   res.json(shops[index]);
-});
+}));
 
 // --- Categories ---
-app.get('/api/categories', (req, res) => {
+app.get('/api/categories', withStore((req, res, db) => {
   res.json(db.get('categories'));
-});
+}));
 
-app.post('/api/categories', (req, res) => {
+app.post('/api/categories', withStore((req, res, db) => {
   const categories = db.get('categories');
   const newCat = {
     id: `cat-${Date.now()}`,
@@ -425,10 +454,10 @@ app.post('/api/categories', (req, res) => {
   categories.push(newCat);
   db.set('categories', categories);
   res.status(201).json(newCat);
-});
+}));
 
 // --- Products & Inventory ---
-app.get('/api/products', (req, res) => {
+app.get('/api/products', withStore((req, res, db) => {
   const { category, search } = req.query;
   let products = db.get('products');
 
@@ -447,9 +476,9 @@ app.get('/api/products', (req, res) => {
   }
 
   res.json(products);
-});
+}));
 
-app.post('/api/products', (req, res) => {
+app.post('/api/products', withStore((req, res, db) => {
   const products = db.get('products');
   const shops = db.get('shops');
 
@@ -480,10 +509,10 @@ app.post('/api/products', (req, res) => {
   products.unshift(newProduct);
   db.set('products', products);
   res.status(201).json(newProduct);
-});
+}));
 
 // Bulk Import Products (From CSV / Excel)
-app.post('/api/products/bulk', (req, res) => {
+app.post('/api/products/bulk', withStore((req, res, db) => {
   const incoming = req.body.products;
   if (!Array.isArray(incoming) || incoming.length === 0) {
     return res.status(400).json({ error: 'No products provided for bulk import' });
@@ -525,15 +554,15 @@ app.post('/api/products/bulk', (req, res) => {
 
   db.set('products', products);
   res.json({ success: true, count: addedCount, products });
-});
+}));
 
 // Clear All Products
-app.post('/api/products/clear-all', (req, res) => {
+app.post('/api/products/clear-all', withStore((req, res, db) => {
   db.set('products', []);
   res.json({ success: true, message: 'Inventory cleared' });
-});
+}));
 
-app.put('/api/products/:id', (req, res) => {
+app.put('/api/products/:id', withStore((req, res, db) => {
   const products = db.get('products');
   const index = products.findIndex(p => p.id === req.params.id);
   if (index === -1) return res.status(404).json({ error: 'Product not found' });
@@ -549,9 +578,9 @@ app.put('/api/products/:id', (req, res) => {
 
   db.set('products', products);
   res.json(products[index]);
-});
+}));
 
-app.delete('/api/products/:id', (req, res) => {
+app.delete('/api/products/:id', withStore((req, res, db) => {
   const rawId = req.params.id;
   const decodedId = decodeURIComponent(rawId);
   let products = db.get('products');
@@ -566,10 +595,10 @@ app.delete('/api/products/:id', (req, res) => {
   const deletedCount = initialCount - products.length;
   console.log(`[DB Engine] Deleted product ${rawId} (removed: ${deletedCount}, remaining: ${products.length})`);
   res.json({ success: true, count: products.length, deletedCount });
-});
+}));
 
 // Stock adjustment
-app.post('/api/products/:id/adjust', (req, res) => {
+app.post('/api/products/:id/adjust', withStore((req, res, db) => {
   const { shopId, newQty, reason, notes, performedBy } = req.body;
   const products = db.get('products');
   const adjustments = db.get('stockAdjustments');
@@ -600,14 +629,14 @@ app.post('/api/products/:id/adjust', (req, res) => {
   db.set('stockAdjustments', adjustments);
 
   res.json({ product, adjustment: adjRecord });
-});
+}));
 
 // --- Customers & Debts (Customer Credit) ---
-app.get('/api/customers', (req, res) => {
+app.get('/api/customers', withStore((req, res, db) => {
   res.json(db.get('customers'));
-});
+}));
 
-app.post('/api/customers', (req, res) => {
+app.post('/api/customers', withStore((req, res, db) => {
   const customers = db.get('customers');
   const newCustomer = {
     id: `cust-${Date.now()}`,
@@ -623,9 +652,9 @@ app.post('/api/customers', (req, res) => {
   customers.push(newCustomer);
   db.set('customers', customers);
   res.status(201).json(newCustomer);
-});
+}));
 
-app.put('/api/customers/:id', (req, res) => {
+app.put('/api/customers/:id', withStore((req, res, db) => {
   const customers = db.get('customers');
   const index = customers.findIndex(c => c.id === req.params.id);
   if (index === -1) return res.status(404).json({ error: 'Customer not found' });
@@ -633,10 +662,10 @@ app.put('/api/customers/:id', (req, res) => {
   customers[index] = { ...customers[index], ...req.body };
   db.set('customers', customers);
   res.json(customers[index]);
-});
+}));
 
 // Customer Debt Payment
-app.post('/api/customers/:id/pay-debt', (req, res) => {
+app.post('/api/customers/:id/pay-debt', withStore((req, res, db) => {
   const { amount, paymentMethod, reference, receivedBy } = req.body;
   const payAmt = Number(amount);
   if (isNaN(payAmt) || payAmt <= 0) {
@@ -706,10 +735,10 @@ app.post('/api/customers/:id/pay-debt', (req, res) => {
     customer,
     receipt: debtPaymentRecord
   });
-});
+}));
 
 // --- POS Sales ---
-app.get('/api/sales', (req, res) => {
+app.get('/api/sales', withStore((req, res, db) => {
   const { shopId, date, limit = 100 } = req.query;
   let sales = db.get('sales');
 
@@ -722,9 +751,9 @@ app.get('/api/sales', (req, res) => {
   }
 
   res.json(sales.slice(0, Number(limit)));
-});
+}));
 
-app.post('/api/sales', (req, res) => {
+app.post('/api/sales', withStore((req, res, db) => {
   const {
     shopId,
     shopName,
@@ -743,7 +772,7 @@ app.post('/api/sales', (req, res) => {
     paymentDetails
   } = req.body;
 
-  if (!items || !items.length) {
+  if (!Array.isArray(items) || !items.length) {
     return res.status(400).json({ error: 'Cannot checkout with empty items' });
   }
 
@@ -759,6 +788,33 @@ app.post('/api/sales', (req, res) => {
     }
   }
 
+  if (!db.get('shops').some(shop => shop.id === shopId)) return res.status(400).json({error:'Select a valid branch.'});
+  if (paymentMethod === 'credit' && !customers.some(customer => customer.id === customerId)) {
+    return res.status(400).json({error:'Select a registered customer for a credit sale.'});
+  }
+  let netTotal = 0;
+  const quantities = new Map();
+  for (const item of items) {
+    const quantity = Number(item.quantity);
+    const product = products.find(p => p.id === item.productId);
+    if (!product || !Number.isFinite(quantity) || quantity <= 0) return res.status(400).json({error:'Invalid sale item or quantity.'});
+    const lineGross = quantity * Number(item.unitPrice);
+    const lineNet = Number(item.total);
+    if (!Number.isFinite(lineGross) || !Number.isFinite(lineNet) || lineNet < 0 || lineNet > lineGross + 0.001) {
+      return res.status(400).json({error:'Check item prices and discounts.'});
+    }
+    netTotal += lineNet;
+    const requested = quantity + (quantities.get(product.id) || 0);
+    if (requested > Number(product.stock?.[shopId] || 0)) return res.status(409).json({error:'Insufficient branch stock for ' + product.name});
+    quantities.set(product.id,requested);
+  }
+  const rate = Number(taxRate ?? 0);
+  const expectedVat = Math.round(netTotal * rate / 100);
+  if (!Number.isFinite(rate) || rate < 0 || rate > 100 ||
+      Number(taxAmount ?? 0) !== expectedVat || !Number.isFinite(Number(grandTotal)) ||
+      Math.abs(Number(grandTotal) - netTotal - expectedVat) > 0.005) {
+    return res.status(400).json({error:'The receipt total or VAT differs from the cart. Review the sale.'});
+  }
   // Decrement inventory
   items.forEach(cartItem => {
     const prod = products.find(p => p.id === cartItem.productId);
@@ -805,10 +861,10 @@ app.post('/api/sales', (req, res) => {
   db.set('sales', sales);
 
   res.status(201).json(newSale);
-});
+}));
 
 // --- Proforma Invoices ---
-app.get('/api/proformas', (req, res) => {
+app.get('/api/proformas', withStore((req, res, db) => {
   const { shopId, status } = req.query;
   let proformas = db.get('proformas');
   if (shopId && shopId !== 'all') {
@@ -818,9 +874,9 @@ app.get('/api/proformas', (req, res) => {
     proformas = proformas.filter(p => p.status === status);
   }
   res.json(proformas);
-});
+}));
 
-app.post('/api/proformas', (req, res) => {
+app.post('/api/proformas', withStore((req, res, db) => {
   const {
     shopId,
     shopName,
@@ -890,9 +946,9 @@ app.post('/api/proformas', (req, res) => {
   proformas.unshift(newProforma);
   db.set('proformas', proformas);
   res.status(201).json(newProforma);
-});
+}));
 
-app.put('/api/proformas/:id', (req, res) => {
+app.put('/api/proformas/:id', withStore((req, res, db) => {
   const proformas = db.get('proformas');
   const index = proformas.findIndex(p => p.id === req.params.id);
   if (index === -1) {
@@ -907,16 +963,16 @@ app.put('/api/proformas/:id', (req, res) => {
 
   db.set('proformas', proformas);
   res.json(proformas[index]);
-});
+}));
 
-app.delete('/api/proformas/:id', (req, res) => {
+app.delete('/api/proformas/:id', withStore((req, res, db) => {
   const proformas = db.get('proformas').filter(p => p.id !== req.params.id);
   db.set('proformas', proformas);
   res.json({ success: true, message: 'Proforma invoice deleted' });
-});
+}));
 
 // --- Delivery Notes / Dispatch Manifests ---
-app.get('/api/delivery-notes', (req, res) => {
+app.get('/api/delivery-notes', withStore((req, res, db) => {
   const { shopId, status } = req.query;
   let deliveryNotes = db.get('deliveryNotes');
   if (shopId && shopId !== 'all') {
@@ -926,9 +982,9 @@ app.get('/api/delivery-notes', (req, res) => {
     deliveryNotes = deliveryNotes.filter(d => d.status === status);
   }
   res.json(deliveryNotes);
-});
+}));
 
-app.post('/api/delivery-notes', (req, res) => {
+app.post('/api/delivery-notes', withStore((req, res, db) => {
   const {
     orderRef,
     shopId,
@@ -988,9 +1044,9 @@ app.post('/api/delivery-notes', (req, res) => {
   deliveryNotes.unshift(newDeliveryNote);
   db.set('deliveryNotes', deliveryNotes);
   res.status(201).json(newDeliveryNote);
-});
+}));
 
-app.put('/api/delivery-notes/:id', (req, res) => {
+app.put('/api/delivery-notes/:id', withStore((req, res, db) => {
   const deliveryNotes = db.get('deliveryNotes');
   const index = deliveryNotes.findIndex(d => d.id === req.params.id);
   if (index === -1) {
@@ -1010,20 +1066,20 @@ app.put('/api/delivery-notes/:id', (req, res) => {
   deliveryNotes[index] = updated;
   db.set('deliveryNotes', deliveryNotes);
   res.json(updated);
-});
+}));
 
-app.delete('/api/delivery-notes/:id', (req, res) => {
+app.delete('/api/delivery-notes/:id', withStore((req, res, db) => {
   const deliveryNotes = db.get('deliveryNotes').filter(d => d.id !== req.params.id);
   db.set('deliveryNotes', deliveryNotes);
   res.json({ success: true, message: 'Delivery note deleted' });
-});
+}));
 
 // --- Suppliers & Purchases ---
-app.get('/api/suppliers', (req, res) => {
+app.get('/api/suppliers', withStore((req, res, db) => {
   res.json(db.get('suppliers'));
-});
+}));
 
-app.post('/api/suppliers', (req, res) => {
+app.post('/api/suppliers', withStore((req, res, db) => {
   const suppliers = db.get('suppliers');
   const newSup = {
     id: `sup-${Date.now()}`,
@@ -1038,13 +1094,13 @@ app.post('/api/suppliers', (req, res) => {
   suppliers.push(newSup);
   db.set('suppliers', suppliers);
   res.status(201).json(newSup);
-});
+}));
 
-app.get('/api/purchases', (req, res) => {
+app.get('/api/purchases', withStore((req, res, db) => {
   res.json(db.get('purchases'));
-});
+}));
 
-app.post('/api/purchases', (req, res) => {
+app.post('/api/purchases', withStore((req, res, db) => {
   const purchases = db.get('purchases');
   const products = db.get('products');
   const suppliers = db.get('suppliers');
@@ -1103,14 +1159,14 @@ app.post('/api/purchases', (req, res) => {
   purchases.unshift(newPO);
   db.set('purchases', purchases);
   res.status(201).json(newPO);
-});
+}));
 
 // --- Inter-Shop Transfers ---
-app.get('/api/transfers', (req, res) => {
+app.get('/api/transfers', withStore((req, res, db) => {
   res.json(db.get('transfers'));
-});
+}));
 
-app.post('/api/transfers', (req, res) => {
+app.post('/api/transfers', withStore((req, res, db) => {
   const transfers = db.get('transfers');
   const products = db.get('products');
   const { fromShopId, fromShopName, toShopId, toShopName, items, notes, dispatchedBy } = req.body;
@@ -1146,9 +1202,9 @@ app.post('/api/transfers', (req, res) => {
   db.set('transfers', transfers);
 
   res.status(201).json(newTransfer);
-});
+}));
 
-app.put('/api/transfers/:id/status', (req, res) => {
+app.put('/api/transfers/:id/status', withStore((req, res, db) => {
   const { status, receivedBy } = req.body;
   const transfers = db.get('transfers');
   const products = db.get('products');
@@ -1178,19 +1234,19 @@ app.put('/api/transfers/:id/status', (req, res) => {
   db.set('products', products);
   db.set('transfers', transfers);
   res.json(trf);
-});
+}));
 
 // --- Expenses ---
-app.get('/api/expenses', (req, res) => {
+app.get('/api/expenses', withStore((req, res, db) => {
   const { shopId } = req.query;
   let expenses = db.get('expenses');
   if (shopId && shopId !== 'all') {
     expenses = expenses.filter(e => e.shopId === shopId);
   }
   res.json(expenses);
-});
+}));
 
-app.post('/api/expenses', (req, res) => {
+app.post('/api/expenses', withStore((req, res, db) => {
   const expenses = db.get('expenses');
   const newExp = {
     id: `exp-${Date.now()}`,
@@ -1208,21 +1264,21 @@ app.post('/api/expenses', (req, res) => {
   expenses.unshift(newExp);
   db.set('expenses', expenses);
   res.status(201).json(newExp);
-});
+}));
 
-app.delete('/api/expenses/:id', (req, res) => {
+app.delete('/api/expenses/:id', withStore((req, res, db) => {
   let expenses = db.get('expenses');
   expenses = expenses.filter(e => e.id !== req.params.id);
   db.set('expenses', expenses);
   res.json({ success: true });
-});
+}));
 
 // --- Users & Auth ---
-app.get('/api/users', (req, res) => {
-  res.json(db.get('users'));
-});
+app.get('/api/users', withStore((req, res, db) => {
+  res.json(db.get('users').map(({password,pin,...profile}) => profile));
+}));
 
-app.post('/api/users/login', (req, res) => {
+app.post('/api/users/login', withStore((req, res, db) => {
   const { username, email, password, pin } = req.body;
   const users = db.get('users');
 
@@ -1257,9 +1313,9 @@ app.post('/api/users/login', (req, res) => {
     phone: user.phone || '',
     pin: user.pin
   });
-});
+}));
 
-app.post('/api/users/register', (req, res) => {
+app.post('/api/users/register', withStore((req, res, db) => {
   const { name, email, username, password, pin, role, assignedShopId, phone } = req.body;
 
   if (!name || (!email && !username)) {
@@ -1302,9 +1358,14 @@ app.post('/api/users/register', (req, res) => {
     success: true,
     user: newUser
   });
-});
+}));
 
-app.post('/api/users', (req, res) => {
+app.post('/api/users', withStore((req, res, db) => {
+  if (!db.get('users').some(u => u.active && u.role === 'admin' && req.body.ownerPassword && u.password === req.body.ownerPassword)) return res.status(403).json({error:'Incorrect owner password.'});
+  req.body.username = String(req.body.username || '').trim();
+  if (!req.body.username || !req.body.password || !req.body.name?.trim() || !db.get('shops').some(s => s.id === req.body.assignedShopId)) return res.status(400).json({error:'Enter worker details and select a shop.'});
+  if (db.get('users').some(u => u.username?.toLowerCase() === req.body.username.toLowerCase())) return res.status(409).json({error:'Username already exists.'});
+  req.body.role = 'cashier';
   const users = db.get('users');
   const newUser = {
     id: `usr-${Date.now()}`,
@@ -1321,11 +1382,11 @@ app.post('/api/users', (req, res) => {
   };
   users.push(newUser);
   db.set('users', users);
-  res.status(201).json(newUser);
-});
+  res.status(201).json({ id: newUser.id });
+}));
 
 // --- Settings ---
-app.get('/api/settings', (req, res) => {
+app.get('/api/settings', withStore((req, res, db) => {
   const current = db.data.settings || {};
   if (!current.currencySymbol || current.currencySymbol === 'KSh' || current.currencySymbol === 'Ksh' || current.currencySymbol === 'TSh') {
     current.currencySymbol = 'Tsh';
@@ -1338,9 +1399,9 @@ app.get('/api/settings', (req, res) => {
     current.tagline = 'OUR DUTY IS TO DELIGHT YOU.';
   }
   res.json(current);
-});
+}));
 
-app.post('/api/settings', (req, res) => {
+app.post('/api/settings', withStore((req, res, db) => {
   db.data.settings = { ...db.data.settings, ...req.body };
   if (!db.data.settings.currencySymbol || db.data.settings.currencySymbol === 'KSh' || db.data.settings.currencySymbol === 'Ksh' || db.data.settings.currencySymbol === 'TSh') {
     db.data.settings.currencySymbol = 'Tsh';
@@ -1349,12 +1410,12 @@ app.post('/api/settings', (req, res) => {
   if (!db.data.settings.logo) {
     db.data.settings.logo = '/logo.png';
   }
-  db.save();
+  db.saveAtomic();
   res.json(db.data.settings);
-});
+}));
 
 // --- Financial Analytics Summary ---
-app.get('/api/analytics/summary', (req, res) => {
+app.get('/api/analytics/summary', withStore((req, res, db) => {
   const { shopId } = req.query;
   const sales = db.get('sales').filter(s => (shopId && shopId !== 'all') ? s.shopId === shopId : true);
   const expenses = db.get('expenses').filter(e => (shopId && shopId !== 'all') ? e.shopId === shopId : true);
@@ -1441,16 +1502,16 @@ app.get('/api/analytics/summary', (req, res) => {
     paymentBreakdown,
     topSelling
   });
-});
+}));
 
 // --- System Wipe / Reset to Clean Production ---
-app.post('/api/system/reset-clean', (req, res) => {
+app.post('/api/system/reset-clean', withStore((req, res, db) => {
   const cleanData = db.resetClean();
   res.json({ success: true, message: 'System wiped to clean production state', data: cleanData });
-});
+}));
 
 // Clear only transactions (keep product catalog & customers)
-app.post('/api/system/clear-transactions', (req, res) => {
+app.post('/api/system/clear-transactions', withStore((req, res, db) => {
   db.set('sales', []);
   db.set('expenses', []);
   db.set('transfers', []);
@@ -1468,27 +1529,27 @@ app.post('/api/system/clear-transactions', (req, res) => {
   db.set('suppliers', suppliers);
 
   res.json({ success: true, message: 'All transactions cleared and debts zeroed out' });
-});
+}));
 
 // Export Backup JSON
-app.get('/api/system/export', (req, res) => {
+app.get('/api/system/export', withStore((req, res, db) => {
   res.setHeader('Content-Type', 'application/json');
   res.setHeader('Content-Disposition', `attachment; filename=jenga-kwanza-production-backup-${new Date().toISOString().split('T')[0]}.json`);
   res.send(JSON.stringify(db.data, null, 2));
-});
+}));
 
 // Import Backup JSON
-app.post('/api/system/import', (req, res) => {
+app.post('/api/system/import', withStore((req, res, db) => {
   if (!req.body || typeof req.body !== 'object') {
     return res.status(400).json({ error: 'Invalid backup file structure' });
   }
   db.data = { ...db.data, ...req.body };
-  db.save();
+  db.saveAtomic();
   res.json({ success: true, message: 'Database restored successfully' });
-});
+}));
 
 // List Automatic Snapshots
-app.get('/api/system/snapshots', (req, res) => {
+app.get('/api/system/snapshots', withStore((req, res, db) => {
   try {
     if (!fs.existsSync(db.backupsDir)) {
       return res.json([]);
@@ -1510,17 +1571,17 @@ app.get('/api/system/snapshots', (req, res) => {
   } catch (err) {
     res.status(500).json({ error: 'Failed to list snapshots' });
   }
-});
+}));
 
 // Create Manual Snapshot
-app.post('/api/system/create-snapshot', (req, res) => {
+app.post('/api/system/create-snapshot', withStore((req, res, db) => {
   const filename = db.createSnapshot('manual');
   if (filename) {
     res.json({ success: true, filename, message: 'Automated backup snapshot created successfully' });
   } else {
     res.status(500).json({ error: 'Failed to create backup snapshot' });
   }
-});
+}));
 
 // Serve frontend in production
 const CLIENT_DIST = path.join(__dirname, 'client', 'dist');
