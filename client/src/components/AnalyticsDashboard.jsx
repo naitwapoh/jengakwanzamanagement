@@ -25,6 +25,7 @@ export default function AnalyticsDashboard({
   settings,
   onViewReceipt
 }) {
+  const [page,setPage]=useState(0);
   const [salesSearch, setSalesSearch] = useState('');
 
   if (!analytics) {
@@ -83,7 +84,7 @@ export default function AnalyticsDashboard({
               <span>Executive Business Reports & Profit & Loss</span>
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Consolidated financial performance for {currentShopId === 'all' ? 'All Branches' : currentShop.name}.
+              {analytics.periodLabel} · {currentShopId === 'all' ? 'All Branches' : currentShop.name}.
             </p>
           </div>
         </div>
@@ -105,7 +106,7 @@ export default function AnalyticsDashboard({
             {settings.currencySymbol} {totalRevenue.toLocaleString()}
           </div>
           <div className="flex items-center space-x-1 text-slate-400 text-[11px] mt-1">
-            <span>{totalOrders} invoices generated</span>
+            <span>{totalOrders} invoices · VAT {settings.currencySymbol} {Number(analytics.totalVAT || 0).toLocaleString()}</span>
           </div>
         </div>
 
@@ -149,6 +150,7 @@ export default function AnalyticsDashboard({
         </div>
       </div>
 
+      <h3 className="text-sm font-bold text-slate-700">Current balances and stock · As of now, independent of report dates</h3>
       {/* Secondary Row: Inventory Valuation, Receivables, Payables */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* Total Stock Valuation */}
@@ -191,7 +193,7 @@ export default function AnalyticsDashboard({
         <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex items-center justify-between">
           <div>
             <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider">
-              Supplier Accounts Payables
+              Supplier payables (all branches)
             </span>
             <div className="text-xl font-black text-slate-800 mt-1">
               {settings.currencySymbol} {totalPayables.toLocaleString()}
@@ -285,16 +287,16 @@ export default function AnalyticsDashboard({
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
           <div>
             <h3 className="font-extrabold text-sm text-slate-900 tracking-tight">
-              Recent Sales Invoices & Receipts Audit Trail
+              Transaction register · {filteredSales.length} records
             </h3>
-            <p className="text-xs text-slate-400">View details and reprint receipts for any sale</p>
+            <p className="text-xs text-slate-400">Search filters the register only. Printing includes all matching rows.</p>
           </div>
 
           <div className="w-64">
             <input
               type="text"
               value={salesSearch}
-              onChange={(e) => setSalesSearch(e.target.value)}
+              onChange={(e) => {setPage(0);setSalesSearch(e.target.value)}}
               placeholder="Search Invoice #, Customer, Ref..."
               className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-semibold"
             />
@@ -315,11 +317,11 @@ export default function AnalyticsDashboard({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredSales.slice(0, 15).map(sale => (
+              {filteredSales.slice(page*25, (page+1)*25).map(sale => (
                 <tr key={sale.id} className="hover:bg-slate-50">
                   <td className="py-2.5 px-3 font-mono font-bold text-slate-900">{sale.id}</td>
                   <td className="py-2.5 px-3 text-slate-500">
-                    <div>{new Date(sale.createdAt).toLocaleDateString()}</div>
+                    <div>{new Date(sale.createdAt).toLocaleDateString('en-GB',{timeZone:'Africa/Dar_es_Salaam'})}</div>
                     <div className="text-[10px] text-slate-400">{sale.shopName}</div>
                   </td>
                   <td className="py-2.5 px-3 font-semibold text-slate-800">{sale.customerName}</td>
@@ -354,6 +356,11 @@ export default function AnalyticsDashboard({
             </tbody>
           </table>
         </div>
+        {filteredSales.length>25 && <div className="flex justify-end items-center gap-4 text-sm">
+          <button className="disabled:opacity-40" disabled={!page} onClick={()=>setPage(page-1)}>Previous</button>
+          Page {page+1} of {Math.ceil(filteredSales.length/25)}
+          <button className="disabled:opacity-40" disabled={(page+1)*25>=filteredSales.length} onClick={()=>setPage(page+1)}>Next</button>
+        </div>}
       </div>
 
     </div>

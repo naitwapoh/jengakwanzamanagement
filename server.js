@@ -1,3 +1,4 @@
+const {reportPeriod,today}=require('./report-period');
 const express = require('express');
 const {randomUUID}=require('node:crypto');
 const fs = require('fs');
@@ -874,7 +875,7 @@ app.post('/api/expenses', withStore((req, res, db) => {
     paymentMethod: req.body.paymentMethod || 'cash',
     paidTo: req.body.paidTo || '',
     description: req.body.description || '',
-    date: req.body.date || new Date().toISOString().split('T')[0],
+    date: req.body.date || today(),
     approvedBy: req.body.approvedBy || 'Manager'
   };
 
@@ -923,9 +924,12 @@ app.post('/api/settings', withStore((req, res, db) => {
 // --- Financial Analytics Summary ---
 app.get('/api/analytics/summary', withStore((req, res, db) => {
   const { shopId } = req.query;
-  const register=db.get('sales').filter(s=>!shopId || shopId==='all' || s.shopId===shopId);
+  const range=reportPeriod(req.query.period,req.query.date);
+  if(!range) return res.status(400).json({error:'Invalid report period or date.'});
+  const inShop=row=>!shopId || shopId==='all' || row.shopId===shopId;
+  const register=db.get('sales').filter(s=>inShop(s) && range.includes(s.createdAt));
   const sales=register.filter(s=>!s.paymentDetails?.isDebtRepayment);
-  const expenses = db.get('expenses').filter(e => (shopId && shopId !== 'all') ? e.shopId === shopId : true);
+  const expenses = db.get('expenses').filter(e=>inShop(e) && range.includes(e.date));
   const products = db.get('products');
   const customers = db.get('customers');
   const suppliers = db.get('suppliers');
@@ -998,6 +1002,7 @@ app.get('/api/analytics/summary', withStore((req, res, db) => {
     .slice(0, 5);
 
   res.json({
+    periodLabel:range.label,
     register,
     totalVAT:sales.reduce((sum,s)=>sum+Number(s.taxAmount || 0),0),
     totalRevenue,

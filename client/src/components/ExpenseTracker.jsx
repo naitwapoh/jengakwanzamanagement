@@ -1,3 +1,4 @@
+import {todayEAT} from '../todayEAT';
 import React, { useState } from 'react';
 import { 
   Receipt, 
@@ -28,7 +29,7 @@ export default function ExpenseTracker({
   const [paymentMethod, setPaymentMethod] = useState('cash');
   const [paidTo, setPaidTo] = useState('');
   const [description, setDescription] = useState('');
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(todayEAT);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const categories = [

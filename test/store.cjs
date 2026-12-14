@@ -85,7 +85,26 @@ fake.listen(0,'127.0.0.1',async()=>{
   assert.equal(report.register.length,seed.sales.length);
   const filtered=await call('analytics/summary?shopId='+branch.id);
   assert.ok(filtered.register.every(r=>r.shopId===branch.id));
-  console.log('PASS: shifts, bootstrap, API reads, staff creation, role and branch restrictions, VAT, duplicate checkout, stock, debt payment, transfer and reporting');
+  const timed=(createdAt,shopId='shop-main')=>({createdAt,shopId,grandTotal:118,taxAmount:18,paymentMethod:'cash',items:[{name:'Test',costPrice:50,quantity:1,total:100}]});
+  seed.sales=['2023-12-31T20:59:59Z','2023-12-31T21:00:00Z','2024-02-28T21:00:00Z','2024-02-29T20:59:59Z','2024-02-29T21:00:00Z','2024-12-29T21:00:00Z','2024-12-31T21:00:00Z','2025-01-05T21:00:00Z'].map(t=>timed(t));
+  seed.sales.push(timed('2024-02-29T10:00:00Z',branch.id));
+  seed.expenses=['2024-02-01','2024-02-29','2024-03-01'].map(date=>({date,amount:10,shopId:'shop-main'}));
+  for(const [period,date,count,expenses] of [
+    ['daily','2024-02-29',2,10],['monthly','2024-02-01',2,20],
+    ['weekly','2025-01-01',2,0],['yearly','2024-04-30',5,30],['daily','2024-04-01',0,0]
+  ]){
+    const a=await call('analytics/summary?shopId=shop-main&period='+period+'&date='+date);
+    assert.equal(a.register.length,count,period);
+    assert.equal(a.totalRevenue,count*118);
+    assert.equal(a.totalVAT,count*18);
+    assert.equal(a.totalExpenses,expenses);
+    assert.equal(a.netProfit,count*50-expenses);
+    assert.equal(a.paymentBreakdown.cash,count*118);
+    assert.ok(a.periodLabel.includes('EAT'));
+  }
+  await call('analytics/summary?period=weekly&date=2025-02-29',null,'owner','GET',400);
+  await call('analytics/summary?period=bad',null,'owner','GET',400);
+  console.log('PASS: daily, weekly, monthly, yearly reports, shifts, bootstrap, API reads, staff creation, role and branch restrictions, VAT, duplicate checkout, stock, debt payment, transfer and reporting');
  }catch(e){console.error(e.message);process.exitCode=1}finally{server.close();fake.close()}
  });
 });

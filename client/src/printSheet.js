@@ -33,10 +33,11 @@ export function printReport({analytics:a,settings,branch,rows,search}) {
     return node;
   };
   const money=n=>Number(n||0).toLocaleString('en-TZ',{maximumFractionDigits:2});
-  const date=d=>new Date(d).toLocaleString('en-GB',{timeZone:'Africa/Dar_es_Salaam'});
+  const stamp=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Dar_es_Salaam',dateStyle:'short',timeStyle:'short'});
+  const date=d=>Number.isFinite(new Date(d).getTime()) ? stamp.format(new Date(d)) : '—';
   add(root,'h1',settings.businessName);
   add(root,'h2',branch+' · Profit and loss');
-  add(root,'p','All dates · '+settings.currencySymbol+' · Printed '+date(Date.now())+' EAT');
+  add(root,'p',(a.periodLabel || 'All dates')+' · '+settings.currencySymbol+' · Printed '+date(Date.now())+' EAT');
   const table=(headers,items)=>{
     const t=add(root,'table','');
     const head=t.createTHead().insertRow();
@@ -47,7 +48,7 @@ export function printReport({analytics:a,settings,branch,rows,search}) {
       row.forEach(value=>add(tr,'td',value??'—'));
     }
   };
-  table(['Financial summary','Amount','Operations','Value'],[
+  table(['Financial summary','Amount','Orders / current balances','Value'],[
     ['Sales incl. VAT',money(a.totalRevenue),'Orders',a.totalOrders],
     ['VAT',money(a.totalVAT),'Inventory at cost',money(a.totalInventoryValuation)],
     ['Cost of goods sold',money(a.totalCOGS),'Receivables',money(a.totalReceivables)],
@@ -55,6 +56,7 @@ export function printReport({analytics:a,settings,branch,rows,search}) {
     ['Expenses',money(a.totalExpenses),'Low stock',a.lowStockCount],
     ['Net profit',money(a.netProfit),'Out of stock',a.outOfStockCount]
   ]);
+  add(root,'p','Stock, receivables and payables are current balances.');
   add(root,'h2','Payments');
   table(['Method','Amount'],Object.entries(a.paymentBreakdown).map(([k,v])=>[k,money(v)]));
   if(a.topSelling.length){

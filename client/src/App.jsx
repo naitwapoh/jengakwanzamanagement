@@ -1,3 +1,5 @@
+import {todayEAT} from './todayEAT';
+import ReportPeriod from './components/ReportPeriod';
 import React, { useState, useEffect, useCallback } from 'react';
 import ShiftPanel from './ShiftPanel';
 import { api, cloudRequest } from './api';
@@ -64,6 +66,7 @@ export default function App() {
     };
     return defaults;
   });
+  const [reportFilter,setReportFilter]=useState(()=>({period:'daily',date:todayEAT()}));
   const [analytics, setAnalytics] = useState(null);
 
   const [deliveryPrefill, setDeliveryPrefill] = useState(null);
@@ -129,8 +132,8 @@ export default function App() {
     const request=++reportRequest.current;
     try {
       if (currentUser?.role !== 'admin' || activeTab!=='analytics') return;
-      const summary = await api.getAnalyticsSummary({ shopId: currentShopId });
-      if(request===reportRequest.current) setAnalytics({...summary,shopId:currentShopId});
+      const summary = await api.getAnalyticsSummary({ shopId: currentShopId,...reportFilter });
+      if(request===reportRequest.current) setAnalytics({...summary,shopId:currentShopId,filter:reportFilter});
     } catch (err) {
       if(request===reportRequest.current) setLoadError(err.message);
     }
@@ -174,7 +177,7 @@ export default function App() {
   },[]);
   useEffect(()=>{
     if (!loading && currentUser?.role==='admin' && activeTab==='analytics') {setAnalytics(null);refreshAnalytics();}
-  },[loading,currentUser?.id,currentShopId,activeTab]);
+  },[loading,currentUser?.id,currentShopId,activeTab,reportFilter]);
   const triggerSync=()=>loadData(currentUser);
 
   const currentShop = shops.find(s => s.id === currentShopId) || shops[0] || { id: 'shop-main', name: 'Main Hardware Hub' };
@@ -725,8 +728,10 @@ export default function App() {
         )}
 
         {activeTab === 'analytics' && currentUser?.role === 'admin' && (
-          <AnalyticsDashboard
-            analytics={analytics?.shopId===currentShopId ? analytics : null}
+          <>
+          <ReportPeriod value={reportFilter} onChange={setReportFilter}/>
+          <AnalyticsDashboard key={[currentShopId,reportFilter.period,reportFilter.date].join(":")}
+            analytics={analytics?.shopId===currentShopId && analytics.filter===reportFilter ? analytics : null}
             sales={analytics?.register || []}
             shops={shops}
             currentShopId={currentShopId}
@@ -734,6 +739,7 @@ export default function App() {
             settings={settings}
             onViewReceipt={(sale) => setPrintDoc({ isOpen: true, type: 'receipt', data: sale })}
           />
+          </>
         )}
 
         {activeTab === 'settings' && currentUser?.role === 'admin' && (
