@@ -1,3 +1,4 @@
+import {printReport} from '../printSheet';
 import React, { useState } from 'react';
 import { 
   BarChart3, 
@@ -59,7 +60,7 @@ export default function AnalyticsDashboard({
     if (!salesSearch.trim()) return true;
     const q = salesSearch.toLowerCase();
     return s.id.toLowerCase().includes(q) ||
-      s.customerName.toLowerCase().includes(q) ||
+      (s.customerName||'').toLowerCase().includes(q) ||
       (s.paymentDetails?.mpesaRef && s.paymentDetails.mpesaRef.toLowerCase().includes(q));
   });
 
@@ -87,10 +88,10 @@ export default function AnalyticsDashboard({
           </div>
         </div>
 
-        <div className="text-xs bg-slate-100 font-bold text-slate-700 px-3 py-1.5 rounded-xl border border-slate-200 flex items-center space-x-1.5">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-          <span>Live Real-Time Financial Sync</span>
-        </div>
+        <button className="inline-flex items-center gap-2 rounded-xl bg-teal-950 px-4 py-3 text-sm font-bold text-white"
+          onClick={()=>printReport({analytics,settings,branch:currentShopId==='all'?'All branches':currentShop.name,rows:filteredSales,search:salesSearch.trim()})}>
+          <Printer size={16}/> Print report / PDF
+        </button>
       </div>
 
       {/* Main KPI Row: Revenue, Gross Profit, Expenses, Net Profit */}

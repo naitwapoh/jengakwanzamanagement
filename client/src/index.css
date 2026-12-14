@@ -38,46 +38,32 @@
   background: #94a3b8;
 }
 
-/* High-Precision Universal Print Styling for A4 Laser/Inkjet & Thermal Roll Printers */
+#paper { display:none }
 @media print {
-  * {
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
-    color-adjust: exact !important;
-  }
-
-  html, body {
-    background: #ffffff !important;
-    color: #0f172a !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    width: 100% !important;
-  }
-
-  body * {
-    visibility: hidden;
-  }
-
-  #printable-document-container,
-  #printable-document-container * {
-    visibility: visible !important;
-  }
-
-  #printable-document-container {
-    position: absolute !important;
-    left: 0 !important;
-    top: 0 !important;
-    width: 100% !important;
-    max-width: 100% !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    box-shadow: none !important;
-    background: #ffffff !important;
-    box-sizing: border-box !important;
-  }
-
-  .no-print {
-    display: none !important;
-  }
+  @page { size:A4 portrait; margin:10mm }
+  html, body { background:white!important; margin:0!important; padding:0!important; color:#0f172a; height:auto!important }
+  body:has(#paper) > :not(#paper), .no-print {display:none!important}
+  #paper {display:block; width:100%; margin:0; font:10pt/1.4 Arial,sans-serif; overflow-wrap:anywhere; print-color-adjust:exact; -webkit-print-color-adjust:exact}
+  #paper > * {width:100%!important;max-width:100%!important;max-height:none!important;overflow:visible!important;margin:0!important;box-shadow:none!important;padding:0!important;border:0!important}
+  #paper .truncate, #paper .overflow-x-auto, #paper .overflow-auto, #paper .overflow-hidden, #paper .whitespace-nowrap {white-space:normal!important;overflow:visible!important;max-height:none!important}
+  #paper * {min-width:0!important}
+  #paper img {max-width:100%!important}
+  #paper table {width:100%;border-collapse:collapse;table-layout:fixed}
+  #paper thead {display:table-header-group}
+  #paper tr, #paper img, #paper .divide-y > *, #paper .justify-between {break-inside:avoid}
+  #paper[data-format="a4"] > div > div > .flex:first-child img {max-height:12mm;max-width:29mm!important}
+  #paper[data-format="a4"] .grid, #paper[data-format="a4"] .grid-cols-3 {break-inside:avoid}
+  #paper[data-format="a4"] th, #paper[data-format="a4"] td {padding:1.8mm}
+  #paper h1,#paper h2,#paper h3 {break-after:avoid}
+  #paper article h1 {font-size:17pt;font-weight:800}
+  #paper article h2 {font-size:12pt;font-weight:700;margin:4mm 0 1mm}
+  #paper article table {margin-top:2mm;font-size:9pt}
+  #paper article :is(th,td) {padding:1.6mm;border:1px solid #b5c4c3;text-align:left}
+  #paper article th {background:#e2eeec}
+  #paper article :is(th,td):last-child {text-align:right}
+  #paper[data-format="thermal80"] {width:72mm;max-width:100%;margin:auto}
+  #paper[data-format="thermal58"] {width:48mm;max-width:100%;margin:auto}
+  #paper:not([data-format="a4"]) .flex {flex-wrap:wrap;gap:1mm}
+  #paper:not([data-format="a4"]) .flex > * {max-width:100%!important}
+  #paper:not([data-format="a4"]) .justify-between > :last-child {margin-left:auto;text-align:right}
 }
-

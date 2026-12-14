@@ -1,16 +1,17 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { api } from './api';
+import ShiftPanel from './ShiftPanel';
+import { api, cloudRequest } from './api';
 import Navbar from './components/Navbar';
 import PosTerminal from './components/PosTerminal';
-import InventoryManager from './components/InventoryManager';
-import CustomerLedger from './components/CustomerLedger';
-import ProcurementManager from './components/ProcurementManager';
-import ExpenseTracker from './components/ExpenseTracker';
-import AnalyticsDashboard from './components/AnalyticsDashboard';
-import SettingsManager from './components/SettingsManager';
-import DocumentPrintModal from './components/DocumentPrintModal';
-import ProformaManager from './components/ProformaManager';
-import DeliveryManager from './components/DeliveryManager';
+const InventoryManager = React.lazy(() => import('./components/InventoryManager'));
+const CustomerLedger = React.lazy(() => import('./components/CustomerLedger'));
+const ProcurementManager = React.lazy(() => import('./components/ProcurementManager'));
+const ExpenseTracker = React.lazy(() => import('./components/ExpenseTracker'));
+const AnalyticsDashboard = React.lazy(() => import('./components/AnalyticsDashboard'));
+const SettingsManager = React.lazy(() => import('./components/SettingsManager'));
+const DocumentPrintModal = React.lazy(() => import('./components/DocumentPrintModal'));
+const ProformaManager = React.lazy(() => import('./components/ProformaManager'));
+const DeliveryManager = React.lazy(() => import('./components/DeliveryManager'));
 import LoginPage from './components/LoginPage';
 import DashboardOverview from './components/DashboardOverview';
 import {getSupabase, supabaseSignOut} from './supabase';
@@ -77,13 +78,10 @@ export default function App() {
     setLoadError('');
     setLoading(true);
     try {
-      const admin=user.role==='admin';
-      const [shopsRes,catsRes,prodsRes,custsRes,supsRes,salesRes,profRes,delivRes,trfsRes,posRes,expsRes,usersRes,settRes]=await Promise.all([
-        api.getShops(),api.getCategories(),api.getProducts(),api.getCustomers(),
-        admin ? api.getSuppliers() : [],api.getSales(),api.getProformas(),api.getDeliveryNotes(),
-        admin ? api.getTransfers() : [],admin ? api.getPurchases() : [],admin ? api.getExpenses() : [],
-        admin ? api.getUsers() : [user],api.getSettings()
-      ]);
+      const {shops:shopsRes,categories:catsRes,products:prodsRes,customers:custsRes,
+        suppliers:supsRes=[],sales:salesRes,proformas:profRes,deliveryNotes:delivRes,
+        transfers:trfsRes=[],purchases:posRes=[],expenses:expsRes=[],users:usersRes,
+        settings:settRes}=await cloudRequest('bootstrap');
       if (Array.isArray(shopsRes)) { setShops(shopsRes); }
       if (Array.isArray(catsRes)) { setCategories(catsRes); }
       if (Array.isArray(prodsRes)) { setProducts(prodsRes); }
@@ -99,7 +97,7 @@ export default function App() {
         setUsers(usersRes);
 
         setCurrentUser(prev => {
-          if (!prev) return usersRes[0];
+          if (!prev) return null;
           const match = usersRes.find(u => u.id === prev.id);
           return match || prev;
         });
@@ -126,18 +124,21 @@ export default function App() {
   };
 
   // Refresh analytics whenever shop or tab changes
+  const reportRequest=React.useRef(0);
   const refreshAnalytics = async () => {
+    const request=++reportRequest.current;
     try {
-      if (currentUser?.role !== "admin") return;
+      if (currentUser?.role !== 'admin' || activeTab!=='analytics') return;
       const summary = await api.getAnalyticsSummary({ shopId: currentShopId });
-      setAnalytics(summary);
+      if(request===reportRequest.current) setAnalytics({...summary,shopId:currentShopId});
     } catch (err) {
-      console.error('Error fetching analytics:', err);
+      if(request===reportRequest.current) setLoadError(err.message);
     }
   };
 
   const handleLogin = user => {
     setCurrentUser(user);
+    setAnalytics(null);
     setCurrentShopId(user.role==='admin' ? 'shop-main' : user.assignedShopId);
     setActiveTab(user.role==='admin' ? 'dashboard' : 'pos');
     loadData(user);
@@ -172,7 +173,7 @@ export default function App() {
     return ()=>{active=false;if(subscription) subscription.data.subscription.unsubscribe();unsubscribe();clearInterval(timer);};
   },[]);
   useEffect(()=>{
-    if (!loading && currentUser?.role==='admin') refreshAnalytics();
+    if (!loading && currentUser?.role==='admin' && activeTab==='analytics') {setAnalytics(null);refreshAnalytics();}
   },[loading,currentUser?.id,currentShopId,activeTab]);
   const triggerSync=()=>loadData(currentUser);
 
@@ -595,8 +596,10 @@ export default function App() {
         </div>
       )}
 
-      {/* Main Module Content */}
+      <React.Suspense fallback={<p className="p-5">Loading…</p>}>
       <main className="flex-1 overflow-x-hidden p-3 sm:p-4 max-w-[1600px] w-full mx-auto">
+        {(currentUser.role !== 'admin' || activeTab==='dashboard') &&
+          <ShiftPanel key={currentUser.id} user={currentUser} shops={shops} />}
         {(activeTab === 'dashboard' || activeTab === 'capital') && (
           <DashboardOverview
             products={products}
@@ -723,8 +726,8 @@ export default function App() {
 
         {activeTab === 'analytics' && currentUser?.role === 'admin' && (
           <AnalyticsDashboard
-            analytics={analytics}
-            sales={sales}
+            analytics={analytics?.shopId===currentShopId ? analytics : null}
+            sales={analytics?.register || []}
             shops={shops}
             currentShopId={currentShopId}
             currentShop={currentShop}
@@ -762,14 +765,14 @@ export default function App() {
       </main>
 
       {/* Universal Multi-Printer Document Modal (Receipts, Proformas, Delivery Notes) */}
-      <DocumentPrintModal
+      {printDoc.isOpen && <DocumentPrintModal
         isOpen={printDoc.isOpen}
         onClose={() => setPrintDoc({ isOpen: false, type: 'receipt', data: null })}
         documentType={printDoc.type}
         documentData={printDoc.data}
         settings={settings}
-      />
-
+      />}
+      </React.Suspense>
     </div>
   );
 }

@@ -20,6 +20,13 @@ const fake=http.createServer(async(req,res)=>{
   }
   revision++;return send(true);
  }
+ if(path==='/rest/v1/worker_shifts'){
+   const shifts=seed.worker_shifts ||= [];
+   if(req.method==='POST'){shifts.push({...body,id:'shift1',ended_at:null});return send(null)}
+   const rows=shifts.filter(r=>['worker_id','id'].every(k=>!url.searchParams.has(k)||r[k]===url.searchParams.get(k).slice(3)));
+   if(req.method==='PATCH'){const open=rows.filter(r=>!r.ended_at);open.forEach(r=>Object.assign(r,body));return send(open)}
+   return send(rows);
+ }
  let rows=path.endsWith('profiles')?profiles:seed[path.split('/').at(-1)]||[];
  if(url.searchParams.has('id'))rows=rows.filter(r=>r.id===url.searchParams.get('id').slice(3));
  send(rows);
@@ -40,6 +47,20 @@ fake.listen(0,'127.0.0.1',async()=>{
   const branch=await call('shops',{name:'Second'});
   const worker=await call('users',{name:'Cashier',username:'teststaff',password:'test-only',role:'cashier',assignedShopId:branch.id});
   assert.equal(worker.assignedShopId,branch.id);
+  const start=await call('bootstrap',null,'worker');
+  assert.equal(start.shops.length,1);
+  assert.equal(start.users.length,1);
+  assert.equal(start.expenses,undefined);
+  assert.equal((await call('bootstrap')).shops.length,2);
+  await call('shifts',{action:'start'},'owner','POST',403);
+  await call('shifts?day=2026-02-30',null,'owner','GET',400);
+  await call('shifts',{action:'start',worker_id:'owner',shop_id:'shop-main'},'worker');
+  const shift=(await call('shifts')).rows[0];
+  assert.equal(shift.worker_id,'worker');
+  assert.equal(shift.shop_id,branch.id);
+  await call('shifts',{action:'end',id:shift.id},'worker');
+  assert.ok((await call('shifts')).rows[0].ended_at);
+  await call('shifts',{action:'end',id:shift.id},'worker','POST',409);
   assert.equal((await call('shops',null,'worker')).length,1);
   await call('settings',{taxRate:0},'worker','POST',403);
   await call('sales',{shopId:'shop-main'},'worker','POST',403);
@@ -58,8 +79,13 @@ fake.listen(0,'127.0.0.1',async()=>{
   for(const status of ['received','received','cancelled'])await call('transfers/'+tr.id+'/status',{status},'owner','PUT');
   assert.equal(seed.products[0].stock[branch.id],3);
   assert.equal(seed.products[0].stock['shop-main'],3);
-  assert.equal((await call('analytics/summary')).totalRevenue,118);
-  console.log('PASS: API reads, staff creation, role and branch restrictions, VAT, duplicate checkout, stock, debt payment, transfer and reporting');
+  const report=await call('analytics/summary');
+  assert.equal(report.totalRevenue,118);
+  assert.equal(report.totalVAT,18);
+  assert.equal(report.register.length,seed.sales.length);
+  const filtered=await call('analytics/summary?shopId='+branch.id);
+  assert.ok(filtered.register.every(r=>r.shopId===branch.id));
+  console.log('PASS: shifts, bootstrap, API reads, staff creation, role and branch restrictions, VAT, duplicate checkout, stock, debt payment, transfer and reporting');
  }catch(e){console.error(e.message);process.exitCode=1}finally{server.close();fake.close()}
  });
 });

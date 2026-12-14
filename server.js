@@ -923,7 +923,8 @@ app.post('/api/settings', withStore((req, res, db) => {
 // --- Financial Analytics Summary ---
 app.get('/api/analytics/summary', withStore((req, res, db) => {
   const { shopId } = req.query;
-  const sales = db.get('sales').filter(s => !s.paymentDetails?.isDebtRepayment).filter(s => (shopId && shopId !== 'all') ? s.shopId === shopId : true);
+  const register=db.get('sales').filter(s=>!shopId || shopId==='all' || s.shopId===shopId);
+  const sales=register.filter(s=>!s.paymentDetails?.isDebtRepayment);
   const expenses = db.get('expenses').filter(e => (shopId && shopId !== 'all') ? e.shopId === shopId : true);
   const products = db.get('products');
   const customers = db.get('customers');
@@ -997,6 +998,8 @@ app.get('/api/analytics/summary', withStore((req, res, db) => {
     .slice(0, 5);
 
   res.json({
+    register,
+    totalVAT:sales.reduce((sum,s)=>sum+Number(s.taxAmount || 0),0),
     totalRevenue,
     totalCOGS,
     grossProfit,

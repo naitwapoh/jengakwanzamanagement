@@ -1,3 +1,4 @@
+import {printSheet} from '../printSheet';
 import React, { useState } from 'react';
 import { 
   Printer, 
@@ -103,7 +104,7 @@ function DocumentPrintModalContent({
 
   // Standard Direct Print using browser print dialog with forced background graphics
   const handlePrint = () => {
-    window.print();
+    return printSheet(document.getElementById('printable-document-container'),printerFormat);
   };
 
   // Helper to format currency
@@ -136,48 +137,7 @@ function DocumentPrintModalContent({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-2 sm:p-4 overflow-y-auto print:p-0 print:bg-white print:static print:overflow-visible">
       
       {/* High-Precision Print Stylesheet: Enforces layout design, borders, backgrounds and graphics on physical paper */}
-      <style>{`
-        @media print {
-          * {
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-            color-adjust: exact !important;
-          }
-          html, body {
-            margin: 0 !important;
-            padding: 0 !important;
-            background: #ffffff !important;
-            color: #0f172a !important;
-            width: 100% !important;
-          }
-          body * {
-            visibility: hidden;
-          }
-          #printable-document-container,
-          #printable-document-container * {
-            visibility: visible !important;
-          }
-          #printable-document-container {
-            position: absolute !important;
-            left: 0 !important;
-            top: 0 !important;
-            width: 100% !important;
-            max-width: ${printerFormat === 'a4' ? '100%' : printerFormat === 'thermal80' ? '80mm' : '58mm'} !important;
-            margin: 0 auto !important;
-            padding: ${printerFormat === 'a4' ? '4mm 6mm' : '1.5mm'} !important;
-            box-shadow: none !important;
-            background: #ffffff !important;
-            box-sizing: border-box !important;
-          }
-          .no-print {
-            display: none !important;
-          }
-          @page {
-            size: ${printerFormat === 'a4' ? 'A4 portrait' : printerFormat === 'thermal80' ? '80mm auto' : '58mm auto'};
-            margin: ${printerFormat === 'a4' ? '6mm' : '1.5mm'};
-          }
-        }
-      `}</style>
+      {printerFormat!=='a4' && <style>{'@media print { @page {size:auto; margin:0} }'}</style>}
 
       <div className="bg-white rounded-2xl shadow-2xl max-w-5xl w-full max-h-[96vh] flex flex-col overflow-hidden border border-slate-200 animate-in fade-in zoom-in-95 duration-150 print:max-w-none print:max-h-none print:shadow-none print:border-none print:rounded-none print:overflow-visible print:w-full print:block">
         
@@ -277,8 +237,8 @@ function DocumentPrintModalContent({
               printerFormat === 'a4' 
                 ? 'w-full max-w-[860px] p-6 sm:p-8 border-2 border-slate-900 shadow-xl rounded-xl print:max-w-none print:w-full print:border-2 print:border-slate-900 print:rounded-none print:shadow-none print:p-4' 
                 : printerFormat === 'thermal80'
-                ? 'w-[320px] max-w-[80mm] p-4 font-mono text-xs border-2 border-dashed border-slate-800 shadow-md rounded-xl print:max-w-[80mm] print:w-full print:border-dashed print:border-slate-800 print:rounded-none print:shadow-none print:p-1'
-                : 'w-[230px] max-w-[58mm] p-2.5 font-mono text-[10px] border-2 border-dashed border-slate-800 shadow-md rounded-xl print:max-w-[58mm] print:w-full print:border-dashed print:border-slate-800 print:rounded-none print:shadow-none print:p-1'
+                ? 'w-[80mm] max-w-full p-4 font-mono text-xs border-2 border-dashed border-slate-800 shadow-md rounded-xl print:max-w-[80mm] print:w-full print:border-dashed print:border-slate-800 print:rounded-none print:shadow-none print:p-1'
+                : 'w-[58mm] max-w-full p-2.5 font-mono text-[10px] border-2 border-dashed border-slate-800 shadow-md rounded-xl print:max-w-[58mm] print:w-full print:border-dashed print:border-slate-800 print:rounded-none print:shadow-none print:p-1'
             }`}
           >
 

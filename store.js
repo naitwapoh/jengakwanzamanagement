@@ -44,6 +44,25 @@ function install(app) {
     req.actor = profile(account);
     next();
   });
+  require('./shifts')(app,service,unwrap);
+  app.get('/api/bootstrap',async(req,res)=>{
+    const actor=req.actor;
+    const staff=actor.role!=='admin';
+    const keys=Object.keys(tables).filter(k=>k!=='stockAdjustments' && (!staff || !adminOnly.has(k)));
+    const [data,users]=await Promise.all([
+      unwrap(service.rpc('store_read',{names:keys.map(k=>tables[k])})),
+      staff ? [actor] : unwrap(service.from('profiles').select('*').order('name')).then(rows=>rows.map(profile))
+    ]);
+    const result={users};
+    for(const k of keys){
+      let rows=data[tables[k]];
+      if(staff && scoped.has(k)) rows=rows.filter(r=>r.shopId===actor.assignedShopId);
+      if(staff && k==='shops') rows=rows.filter(r=>r.id===actor.assignedShopId);
+      if(staff && k==='products') rows=rows.map(p=>({...p,stock:{[actor.assignedShopId]:p.stock?.[actor.assignedShopId]||0}}));
+      result[k]=k==='settings' ? rows[0]||{taxRate:18,taxEnabled:false,currencySymbol:'Tsh'} : rows;
+    }
+    res.json(result);
+  });
   app.get('/api/me',(req,res)=>res.json(req.actor));
   app.use('/api/users',(req,res,next)=>req.actor.role==='admin' ? next() : res.sendStatus(403));
   app.get('/api/users',async(req,res)=>{
