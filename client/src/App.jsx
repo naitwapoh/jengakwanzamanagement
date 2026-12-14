@@ -784,7 +784,7 @@ export default function App() {
 
       {/* Main Module Content */}
       <main className="flex-1 overflow-x-hidden p-3 sm:p-4 max-w-[1600px] w-full mx-auto">
-        {activeTab === 'dashboard' && (
+        {(activeTab === 'dashboard' || activeTab === 'capital') && (
           <DashboardOverview
             products={products}
             sales={sales}

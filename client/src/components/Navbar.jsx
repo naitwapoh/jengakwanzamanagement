@@ -27,7 +27,8 @@ import {
   LayoutDashboard,
   Menu,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  Wallet
 } from 'lucide-react';
 
 export default function Navbar({
@@ -66,6 +67,7 @@ export default function Navbar({
     { id: 'inventory', label: 'Inventory & Stock', icon: Package, badge: lowStockCount > 0 ? `${lowStockCount} Low` : null, color: 'bg-amber-500', ownerOnly: true },
     { id: 'procurement', label: 'Suppliers & POs', icon: Boxes, ownerOnly: true },
     { id: 'expenses', label: 'Daily Expenses', icon: Receipt, ownerOnly: true },
+    { id: 'capital', label: 'Available Capital', icon: Wallet, ownerOnly: true },
     { id: 'analytics', label: 'Reports & P&L', icon: BarChart3, ownerOnly: true },
     { id: 'settings', label: 'Settings', icon: Settings, ownerOnly: true },
   ];
