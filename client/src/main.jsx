@@ -1,3 +1,4 @@
+import PasswordSetup, { setupRequested } from './PasswordSetup.jsx'
 import React, { Component } from 'react'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -43,12 +44,12 @@ class ErrorBoundary extends Component {
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <ErrorBoundary>
-      <App />
+      {setupRequested ? <PasswordSetup /> : <App />}
     </ErrorBoundary>
   </StrictMode>,
 );
 
-// Register Service Worker for 100% Offline PWA Capability
+// Register Service Worker for static assets
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker
