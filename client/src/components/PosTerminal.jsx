@@ -21,7 +21,9 @@ import {
   FileText,
   ShoppingCart,
   ArrowLeft,
-  ArrowRight
+  ArrowRight,
+  Minimize2,
+  Maximize2
 } from 'lucide-react';
 import CheckoutModal from './CheckoutModal';
 
@@ -40,6 +42,7 @@ export default function PosTerminal({
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [cart, setCart] = useState([]);
   const [mobileTab, setMobileTab] = useState('catalog'); // 'catalog' | 'cart'
+  const [isCartMinimized, setIsCartMinimized] = useState(false);
   const [parkedOrders, setParkedOrders] = useState([]);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [taxEnabled, setTaxEnabled] = useState(settings.taxEnabled || false);
@@ -443,10 +446,33 @@ export default function PosTerminal({
       </div>
 
       {/* RIGHT COLUMN: Active Cart & Quick Checkout Panel */}
-      <div className={`w-full lg:w-96 xl:w-[420px] bg-white flex flex-col h-full border-l border-slate-200 shadow-xl z-10 ${
+      <div className={`bg-white flex flex-col h-full border-l border-slate-200 shadow-xl z-10 transition-all duration-200 ${
+        isCartMinimized ? 'w-full lg:w-16' : 'w-full lg:w-96 xl:w-[420px]'
+      } ${
         mobileTab === 'cart' ? 'flex' : 'hidden lg:flex'
       }`}>
-        
+        {isCartMinimized ? (
+          <div className="hidden lg:flex flex-col items-center py-4 space-y-4 h-full bg-slate-900 text-white">
+            <button
+              type="button"
+              onClick={() => setIsCartMinimized(false)}
+              className="p-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black shadow-md transition cursor-pointer"
+              title="Expand Cart"
+            >
+              <Maximize2 className="w-4 h-4" />
+            </button>
+            <div className="relative flex flex-col items-center">
+              <ShoppingCart className="w-5 h-5 text-slate-300" />
+              <span className="mt-1.5 text-[11px] bg-amber-500 text-slate-950 font-black px-2 py-0.5 rounded-full">
+                {cart.length}
+              </span>
+            </div>
+            <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400 [writing-mode:vertical-rl] rotate-180 mt-2">
+              Cart
+            </span>
+          </div>
+        ) : (
+        <>
         {/* Cart Header */}
         <div className="p-3 bg-slate-900 text-white flex items-center justify-between">
           <div className="flex items-center space-x-2">
@@ -495,6 +521,14 @@ export default function PosTerminal({
                 </button>
               </>
             )}
+            <button
+              type="button"
+              onClick={() => setIsCartMinimized(true)}
+              className="hidden lg:flex p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer"
+              title="Minimize Cart"
+            >
+              <Minimize2 className="w-4 h-4" />
+            </button>
           </div>
         </div>
 
@@ -666,6 +700,8 @@ export default function PosTerminal({
             </button>
           </div>
         </div>
+        </>
+        )}
 
       </div>
 

@@ -31,7 +31,8 @@ import { Loader2, WifiOff, CheckCircle2, RefreshCw } from 'lucide-react';
 
 export default function App() {
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('dashboard'); // pos | proformas | deliveries | inventory | debtors | procurement | expenses | analytics | settings
+  const [activeTab, setActiveTab] = useState('dashboard');
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false); // pos | proformas | deliveries | inventory | debtors | procurement | expenses | analytics | settings
   const [currentShopId, setCurrentShopId] = useState('shop-main');
   
   // Offline & Synchronization State
@@ -724,7 +725,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen min-h-[100dvh] bg-slate-100 flex flex-col font-sans select-none md:pl-64 overflow-x-hidden">
+    <div className={`min-h-screen min-h-[100dvh] bg-slate-100 flex flex-col font-sans select-none overflow-x-hidden transition-all duration-200 ${isSidebarCollapsed ? 'md:pl-16' : 'md:pl-64'}`}>
       
       {/* Global Navigation Bar */}
       <Navbar
@@ -740,6 +741,8 @@ export default function App() {
         proformasCount={proformasCount}
         deliveriesCount={deliveriesCount}
         isOnline={isOnline}
+        isSidebarCollapsed={isSidebarCollapsed}
+        onToggleSidebar={() => setIsSidebarCollapsed(prev => !prev)}
         pendingCount={offlineQueue.length}
         isSyncing={isSyncing}
         queueItems={offlineQueue}

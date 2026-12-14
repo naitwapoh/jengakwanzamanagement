@@ -25,7 +25,9 @@ import {
   X,
   HardDrive,
   LayoutDashboard,
-  Menu
+  Menu,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 
 export default function Navbar({
@@ -45,7 +47,9 @@ export default function Navbar({
   pendingCount = 0,
   isSyncing = false,
   queueItems = [],
-  onTriggerSync
+  onTriggerSync,
+  isSidebarCollapsed = false,
+  onToggleSidebar
 }) {
   const [isSyncModalOpen, setIsSyncModalOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -69,32 +73,46 @@ export default function Navbar({
   // Restrict items if logged in as employee / cashier
   const navItems = isOwner ? allNavItems : allNavItems.filter(item => !item.ownerOnly);
 
-  const SidebarContent = () => (
+  const SidebarContent = ({ collapsed = false }) => (
     <div className="flex flex-col h-full bg-slate-900 text-white select-none">
-      {/* Brand & Logo */}
-      <div className="p-4 border-b border-slate-800 flex items-center space-x-3">
-        <div className="h-10 px-2 rounded-xl bg-[#082825] border border-slate-700/70 flex items-center justify-center overflow-hidden shadow-sm shrink-0">
-          <img
-            src="/logo.png"
-            alt="Jenga Kwanza Logo"
-            className="h-7 w-auto max-w-[110px] object-contain"
-            onError={(e) => {
-              e.currentTarget.style.display = 'none';
-            }}
-          />
-        </div>
-        <div className="min-w-0">
-          <div className="font-extrabold text-sm tracking-wide text-white uppercase truncate">
-            Jenga Kwanza
+      {/* Brand & Logo + Collapse Toggle */}
+      <div className={`p-3 border-b border-slate-800 flex items-center ${collapsed ? 'justify-center' : 'justify-between'}`}>
+        {!collapsed && (
+          <div className="flex items-center space-x-2.5 min-w-0">
+            <div className="h-9 px-2 rounded-xl bg-[#082825] border border-slate-700/70 flex items-center justify-center overflow-hidden shadow-sm shrink-0">
+              <img
+                src="/logo.png"
+                alt="Jenga Kwanza Logo"
+                className="h-6 w-auto max-w-[90px] object-contain"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+              />
+            </div>
+            <div className="min-w-0">
+              <div className="font-extrabold text-xs tracking-wide text-white uppercase truncate">
+                Jenga Kwanza
+              </div>
+              <span className="inline-block text-[9px] font-semibold bg-amber-500/20 text-amber-400 border border-amber-500/30 px-1.5 py-0.2 rounded-full uppercase tracking-wider mt-0.5">
+                {isOwner ? '👑 Owner' : '👷 Staff'}
+              </span>
+            </div>
           </div>
-          <span className="inline-block text-[10px] font-semibold bg-amber-500/20 text-amber-400 border border-amber-500/30 px-2 py-0.2 rounded-full uppercase tracking-wider mt-0.5">
-            {isOwner ? '👑 Owner' : '👷 Staff'}
-          </span>
-        </div>
+        )}
+        {onToggleSidebar && (
+          <button
+            type="button"
+            onClick={onToggleSidebar}
+            className="hidden md:flex p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer shrink-0"
+            title={collapsed ? 'Show Menu' : 'Hide Menu'}
+          >
+            {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+          </button>
+        )}
       </div>
 
       {/* Shop Switcher */}
-      {shops.length > 0 && (
+      {!collapsed && shops.length > 0 && (
         <div className="px-3 py-3 border-b border-slate-800/80">
           <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 px-1">
             Active Branch
@@ -113,7 +131,7 @@ export default function Navbar({
       )}
 
       {/* Vertical Left Navigation Menu */}
-      <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-1">
+      <nav className="flex-1 overflow-y-auto px-2 py-3 space-y-1">
         {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
@@ -124,7 +142,8 @@ export default function Navbar({
                 onSelectTab(item.id);
                 setIsMobileMenuOpen(false);
               }}
-              className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+              title={collapsed ? item.label : undefined}
+              className={`w-full flex items-center ${collapsed ? 'justify-center px-2' : 'justify-between px-3'} py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                 isActive
                   ? 'bg-amber-500 text-slate-950 shadow-md font-bold'
                   : 'text-slate-300 hover:text-white hover:bg-slate-800/80'
@@ -132,9 +151,9 @@ export default function Navbar({
             >
               <div className="flex items-center space-x-2.5 min-w-0">
                 <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-slate-950' : 'text-slate-400'}`} />
-                <span className="truncate">{item.label}</span>
+                {!collapsed && <span className="truncate">{item.label}</span>}
               </div>
-              {item.badge && (
+              {!collapsed && item.badge && (
                 <span className={`ml-2 text-[10px] px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
                   isActive ? 'bg-slate-950 text-amber-400' : 'bg-amber-500 text-slate-950'
                 }`}>
@@ -147,10 +166,11 @@ export default function Navbar({
       </nav>
 
       {/* Bottom Status & User */}
-      <div className="p-3 border-t border-slate-800 space-y-2.5 bg-slate-950/50">
+      <div className="p-2.5 border-t border-slate-800 space-y-2 bg-slate-950/50">
         <button
           onClick={() => setIsSyncModalOpen(true)}
-          className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+          title={!isOnline ? 'Offline Mode' : 'Online'}
+          className={`w-full flex items-center ${collapsed ? 'justify-center px-2' : 'justify-between px-3'} py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
             !isOnline
               ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
               : pendingCount > 0
@@ -160,20 +180,22 @@ export default function Navbar({
         >
           <span className="flex items-center space-x-2">
             {!isOnline ? <WifiOff className="w-3.5 h-3.5" /> : <Wifi className="w-3.5 h-3.5" />}
-            <span>{!isOnline ? 'Offline Mode' : isSyncing ? 'Syncing...' : 'Online'}</span>
+            {!collapsed && <span>{!isOnline ? 'Offline Mode' : isSyncing ? 'Syncing...' : 'Online'}</span>}
           </span>
-          {pendingCount > 0 && (
+          {!collapsed && pendingCount > 0 && (
             <span className="bg-amber-500 text-slate-950 text-[10px] px-1.5 rounded-full font-black">
               {pendingCount}
             </span>
           )}
         </button>
 
-        <div className="flex items-center justify-between px-1">
-          <div className="min-w-0">
-            <div className="text-xs font-bold text-white truncate">{currentUser?.name || 'User'}</div>
-            <div className="text-[10px] text-slate-400 uppercase">{isOwner ? 'Store Owner' : currentUser?.role || 'Staff'}</div>
-          </div>
+        <div className={`flex items-center ${collapsed ? 'justify-center' : 'justify-between px-1'}`}>
+          {!collapsed && (
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-white truncate">{currentUser?.name || 'User'}</div>
+              <div className="text-[10px] text-slate-400 uppercase">{isOwner ? 'Store Owner' : currentUser?.role || 'Staff'}</div>
+            </div>
+          )}
           <button
             onClick={onLogout}
             className="p-2 rounded-lg bg-slate-800 hover:bg-red-600 text-slate-300 hover:text-white transition cursor-pointer"
@@ -189,8 +211,8 @@ export default function Navbar({
   return (
     <>
       {/* Desktop / iPad Fixed Left Sidebar */}
-      <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 md:left-0 z-40 border-r border-slate-800 shadow-xl">
-        <SidebarContent />
+      <aside className={`hidden md:flex md:flex-col md:fixed md:inset-y-0 md:left-0 z-40 border-r border-slate-800 shadow-xl transition-all duration-200 ${isSidebarCollapsed ? 'md:w-16' : 'md:w-64'}`}>
+        <SidebarContent collapsed={isSidebarCollapsed} />
       </aside>
 
       {/* Mobile Top Bar */}
