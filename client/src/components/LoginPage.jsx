@@ -1,3 +1,4 @@
+import {signIn} from '../signIn';
 import React, { useState } from 'react';
 import { 
   Lock, 
@@ -23,10 +24,7 @@ export default function LoginPage({ users = [], settings, onLogin }) {
     setLoading(true);
     setError('');
     try {
-      const login=username.trim().toLowerCase();
-      const email=login.includes('@') ? login : login+'@staff.jenga.invalid';
-      const {error}=await getSupabase().auth.signInWithPassword({email,password});
-      if(error) throw error;
+      await signIn(getSupabase().auth,username,password);
       onLogin(await api.me());
     } catch(error) {
       setError(error.message);
@@ -85,12 +83,13 @@ export default function LoginPage({ users = [], settings, onLogin }) {
 
           <div>
             <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase tracking-wider">
-              Owner email or worker username
+              Username
             </label>
             <div className="relative">
               <User className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
+                autoComplete="username" autoCapitalize="none" spellCheck={false}
                 autoFocus
                 required
                 value={username}
@@ -98,7 +97,7 @@ export default function LoginPage({ users = [], settings, onLogin }) {
                   setUsername(e.target.value);
                   setError('');
                 }}
-                placeholder="Owner email or worker username"
+                placeholder="Enter your username"
                 className="w-full pl-10 pr-4 py-3 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500 transition"
               />
             </div>
@@ -113,6 +112,7 @@ export default function LoginPage({ users = [], settings, onLogin }) {
               <input
                 type={showPassword ? 'text' : 'password'}
                 required
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => {
                   setPassword(e.target.value);

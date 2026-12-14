@@ -28,6 +28,26 @@ function profile(user) {
     assignedShopId:user.shop_id || 'all', active:true};
 }
 function install(app) {
+  app.post('/api/login/admin',async(req,res)=>{
+    res.set('Cache-Control','private, no-store');
+    const key=process.env.VITE_SUPABASE_ANON_KEY;
+    if(!service || !key) return res.status(503).json({error:'Sign-in is unavailable.'});
+    const password=req.body?.password;
+    const denied=()=>res.status(401).json({error:'Incorrect username or password.'});
+    if(typeof password!=='string' || !password || password.length>4096) return denied();
+    const account=await unwrap(service.from('profiles').select('id')
+      .eq('username','admin').eq('role','admin').maybeSingle());
+    if(!account) return denied();
+    const {user}=await unwrap(service.auth.admin.getUserById(account.id));
+    if(!user?.email) return denied();
+    // Keep sign-in sessions isolated from the privileged service client.
+    const client=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+    const {data,error}=await client.auth.signInWithPassword({email:user.email,password});
+    if(error?.status===429) return res.status(429).json({error:'Too many attempts. Please wait before trying again.'});
+    if(error || !data.session || data.user?.id!==account.id) return denied();
+    const {access_token,refresh_token}=data.session;
+    res.json({access_token,refresh_token});
+  });
   app.use('/api', async (req,res,next) => {
     res.set('Cache-Control','private, no-store');
     if (!service) return res.status(503).json({error:'Missing Supabase server configuration.'});
@@ -72,6 +92,7 @@ function install(app) {
   app.post('/api/users',async(req,res)=>{
     const {name,password,role,assignedShopId}=req.body;
     const username=String(req.body.username || '').trim().toLowerCase();
+    if(username==='admin') return res.status(400).json({error:'The username admin is reserved for the store owner.'});
     if (!/^[a-z0-9][a-z0-9._-]{2,39}$/.test(username) || !name?.trim() || !['manager','cashier'].includes(role) || !assignedShopId || typeof password !== 'string' || password.length<8) {
       return res.status(400).json({error:'Use a unique username (3–40 letters, digits, dots, underscores or hyphens), a branch and a password of at least 8 characters.'});
     }

@@ -24,7 +24,7 @@ export default function Workers({shops,users,onCreateUser,onDeleteUser,directory
     if (!onCreateUser) return;
     setStaffSaving(true);
     try {
-      await onCreateUser(newStaff);
+      const created=await onCreateUser(newStaff);
       setQuery('');
       setBranch('');
       setNewStaff({
@@ -34,8 +34,8 @@ export default function Workers({shops,users,onCreateUser,onDeleteUser,directory
         role: 'cashier',
         assignedShopId: shops?.[0]?.id || 'shop-main'
       });
-      setMessage('Staff member added successfully!');
-      setTimeout(() => setMessage(''), 3000);
+      setMessage('Worker added. Sign in with username '+created.username+' and the password you assigned.');
+
     } catch(error) { alert(error.message); } finally {
       setStaffSaving(false);
     }
@@ -50,7 +50,7 @@ export default function Workers({shops,users,onCreateUser,onDeleteUser,directory
               <span>{directory ? 'Workers' : 'Staff & Worker Accounts'}</span>
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Add staff members with their own login username & password, or remove them anytime. Workers only have access to sales, proformas, deliveries, and customer debtors.
+              Workers sign in on the same website with their username and assigned password. No email is needed. The username admin is reserved.
             </p>
           </div>
         </div>
@@ -88,7 +88,7 @@ export default function Workers({shops,users,onCreateUser,onDeleteUser,directory
                 required
                 value={newStaff.password}
                 onChange={(e) => setNewStaff(prev => ({ ...prev, password: e.target.value }))}
-                placeholder="Set password"
+                placeholder="At least 8 characters"
                 className="w-full pl-8 pr-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"
               />
             </div>

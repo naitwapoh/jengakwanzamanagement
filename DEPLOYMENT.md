@@ -17,7 +17,7 @@ Create the owner in Supabase Auth. Verify ownership of their email and use the v
     select id,'admin','Store Owner','admin' from owner returning id;
     commit;
 
-Confirm exactly one profile was created. Sign in with the owner email, then add branches and workers in Settings. Workers use their usernames. Network access is required for checkout.
+Confirm exactly one profile was created. Sign in as `admin` using the owner password. Keep the verified email for invitations and recovery. Add branches in Settings and staff in Workers. Staff use their own usernames and assigned passwords. Network access is required for checkout.
 
 Run npm ci, npm ci --prefix client, npm test and npm run build with Node 24. Tests run Express with simulated Supabase endpoints. After deployment check /api/health, owner login, worker creation, branch isolation, a VAT sale, stock and a second-device refresh. Use a test branch and test inventory. Monitor query size as sales history grows because the current API reads entire collections.
 
