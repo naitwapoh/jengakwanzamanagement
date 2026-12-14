@@ -9,6 +9,7 @@ import {
   RefreshCw
 } from 'lucide-react';
 import api from '../api';
+import { getSupabase } from '../supabase';
 
 export default function LoginPage({ users = [], settings, onLogin }) {
   const [username, setUsername] = useState('');
@@ -17,87 +18,20 @@ export default function LoginPage({ users = [], settings, onLogin }) {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const adminUser = users.find(u => u.role === 'admin' || u.role === 'owner') || {
-    id: 'usr-admin',
-    username: 'admin',
-    name: 'Store Owner / Director',
-    role: 'admin',
-    assignedShopId: 'all'
-  };
-
-  const cashierUser = users.find(u => u.role === 'cashier') || {
-    id: 'usr-cashier',
-    username: 'cashier',
-    name: 'Cashier 1',
-    role: 'cashier',
-    assignedShopId: 'shop-main'
-  };
-
-  const handleSignIn = async (e) => {
-    e.preventDefault();
-    setError('');
-
-    const cleanUsername = username.trim().toLowerCase();
-    const cleanPassword = password.trim();
-
-    if (!cleanUsername) {
-      setError('Please enter your username');
-      return;
-    }
-
-    if (!cleanPassword) {
-      setError('Please enter your password');
-      return;
-    }
-
+  async function handleSignIn(event) {
+    event.preventDefault();
     setLoading(true);
-
+    setError('');
     try {
-      // 1. Verify via API
-      try {
-        const res = await api.loginUser({ username: cleanUsername, password: cleanPassword });
-        if (res && res.id) {
-          onLogin(res);
-          return;
-        }
-      } catch (apiErr) {
-        // Fall back to local check
-      }
-
-      // 2. Admin credentials: username "admin", password "rumuli2026"
-      if (
-        cleanUsername === 'admin' &&
-        (cleanPassword.toLowerCase() === 'rumuli2026' || cleanPassword === adminUser.password)
-      ) {
-        onLogin(adminUser);
-        return;
-      }
-
-      // 3. Employee / stored user fallback
-      const matchedUser = users.find(
-        u =>
-          (u.username || '').toLowerCase() === cleanUsername &&
-          (u.password === cleanPassword || (u.role !== 'admin' && cleanPassword.toUpperCase() === 'KAZINI2026'))
-      );
-
-      if (matchedUser) {
-        onLogin(matchedUser);
-        return;
-      }
-
-      if (cleanUsername === 'cashier' && cleanPassword.toUpperCase() === 'KAZINI2026') {
-        onLogin(cashierUser);
-        return;
-      }
-
-      setError('Invalid username or password. Please try again.');
-      setLoading(false);
-    } catch (err) {
-      console.error('Login error:', err);
-      setError('Authentication failed. Please try again.');
-      setLoading(false);
-    }
-  };
+      const login=username.trim().toLowerCase();
+      const email=login.includes('@') ? login : login+'@staff.jenga.invalid';
+      const {error}=await getSupabase().auth.signInWithPassword({email,password});
+      if(error) throw error;
+      onLogin(await api.me());
+    } catch(error) {
+      setError(error.message);
+    } finally { setLoading(false); }
+  }
 
   React.useEffect(() => {
     document.documentElement.style.backgroundColor = '#020617';
@@ -151,7 +85,7 @@ export default function LoginPage({ users = [], settings, onLogin }) {
 
           <div>
             <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase tracking-wider">
-              Username
+              Owner email or worker username
             </label>
             <div className="relative">
               <User className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -164,7 +98,7 @@ export default function LoginPage({ users = [], settings, onLogin }) {
                   setUsername(e.target.value);
                   setError('');
                 }}
-                placeholder="Enter username..."
+                placeholder="Owner email or worker username"
                 className="w-full pl-10 pr-4 py-3 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500 transition"
               />
             </div>

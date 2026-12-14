@@ -1,389 +1,20 @@
 const express = require('express');
-const cors = require('cors');
+const {randomUUID}=require('node:crypto');
 const fs = require('fs');
 const path = require('path');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
-const isVercel = Boolean(process.env.VERCEL || process.env.NOW_REGION);
-const SEED_DATA_DIR = path.join(__dirname, 'data');
-const DATA_DIR = isVercel ? '/tmp/data' : SEED_DATA_DIR;
-const DB_FILE = path.join(DATA_DIR, 'database.json');
 
-app.use(cors());
-app.use(express.json({ limit: '50mb' }));
-
-// Ensure data folder exists
-if (!fs.existsSync(DATA_DIR)) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-}
-
-// On Vercel, copy seed database into writable /tmp/data if not yet present
-if (isVercel && !fs.existsSync(DB_FILE)) {
-  const seedFile = path.join(SEED_DATA_DIR, 'database.json');
-  if (fs.existsSync(seedFile)) {
-    fs.copyFileSync(seedFile, DB_FILE);
-  }
-}
-
-// Clean production categories
-const DEFAULT_CATEGORIES = [
-  { id: 'cat-cement', name: 'Cement & Aggregates', icon: 'Box' },
-  { id: 'cat-steel', name: 'Steel & Rebar', icon: 'Layers' },
-  { id: 'cat-roofing', name: 'Roofing & Timber', icon: 'Home' },
-  { id: 'cat-paints', name: 'Paints & Finishes', icon: 'Paintbrush' },
-  { id: 'cat-plumbing', name: 'Plumbing & Pipes', icon: 'Droplets' },
-  { id: 'cat-electrical', name: 'Electrical & Lighting', icon: 'Zap' },
-  { id: 'cat-tools', name: 'Tools & Fasteners', icon: 'Wrench' },
-  { id: 'cat-masonry', name: 'Masonry & Tiling', icon: 'Grid' },
-  { id: 'cat-sanitary', name: 'Sanitaryware & Tiles', icon: 'Droplet' },
-  { id: 'cat-general', name: 'General Hardware', icon: 'Folder' }
-];
-
-// Clean Production Initial State (Zero fake transactions, Zero fake debts)
-function getCleanProductionData() {
-  const shops = [
-    {
-      id: 'shop-main',
-      name: 'Main Hardware Store',
-      type: 'hardware',
-      location: 'P.O.BOX 14991 ARUSHA',
-      phone: '0788989889 / 0713550104',
-      email: 'jengakwanzaltd@gmail.com',
-      isMain: true,
-      active: true,
-      created_at: new Date().toISOString()
-    }
-  ];
-
-  const categories = [...DEFAULT_CATEGORIES];
-
-  const products = [];
-
-  const customers = [
-    {
-      id: 'cust-walkin',
-      name: 'Walk-in Retail Cash Customer',
-      phone: '',
-      email: '',
-      idNumber: '',
-      type: 'retail',
-      creditLimit: 0,
-      currentDebt: 0,
-      notes: 'Default walk-in counter customer'
-    }
-  ];
-
-  const suppliers = [];
-  const sales = [];
-  const expenses = [];
-  const transfers = [];
-  const purchases = [];
-  const stockAdjustments = [];
-
-  const users = [
-    {
-      id: 'usr-admin',
-      username: 'admin',
-      email: 'admin@jengakwanza.co.tz',
-      password: 'RUMULI2026',
-      name: 'Store Owner / Director',
-      role: 'admin',
-      pin: '1234',
-      assignedShopId: 'all',
-      phone: '+255 700 000 001',
-      active: true
-    },
-    {
-      id: 'usr-cashier',
-      username: 'cashier',
-      email: 'cashier@jengakwanza.co.tz',
-      password: 'KAZINI2026',
-      name: 'Cashier 1',
-      role: 'cashier',
-      pin: '0000',
-      assignedShopId: 'shop-main',
-      phone: '+255 700 000 002',
-      active: true
-    },
-    {
-      id: 'usr-manager',
-      username: 'manager',
-      email: 'manager@jengakwanza.co.tz',
-      password: 'KAZINI2026',
-      name: 'Store Manager',
-      role: 'manager',
-      pin: '5678',
-      assignedShopId: 'shop-main',
-      phone: '+255 700 000 003',
-      active: true
-    }
-  ];
-
-  const settings = {
-    businessName: 'JENGA KWANZA HARDWARE & STORES',
-    tagline: 'OUR DUTY IS TO DELIGHT YOU.',
-    currency: 'TZS',
-    currencySymbol: 'Tsh',
-    taxEnabled: false,
-    taxRate: 18,
-    traTin: '',
-    phone: '0788989889 / 0713550104',
-    email: 'jengakwanzaltd@gmail.com',
-    address: 'P.O.BOX 14991 ARUSHA',
-    receiptHeader: 'JENGA KWANZA HARDWARE & STORES',
-    receiptFooter: 'Asante kwa kujenga nasi! Bidhaa zilizonunuliwa zinaweza kubadilishwa ndani ya siku 7 zikiwa katika hali nzuri na risiti halisi.',
-    logo: '/logo.png',
-    copyrightNotice: '© 2026 JENGA KWANZA HARDWARE & STORES. Haki Zote Zimehifadhiwa / All Rights Reserved.',
-    defaultPrinterType: 'a4',
-    bankName: 'CRDB Bank / NMB Bank',
-    bankAccount: '0150293810293',
-    bankAccountName: 'JENGA KWANZA HARDWARE & STORES LTD',
-    lipaNamba: '5566778 (Vodacom / Tigo / Airtel)',
-    proformaTerms: '1. Bei zilizotajwa zina uhalali wa siku 14 kuanzia tarehe ya hati hii.\n2. Malipo yote yafanyike kupitia akaunti au Lipa Namba za benki zilizo hapo juu.\n3. Bidhaa zitatolewa baada ya malipo kuthibitishwa kikamilifu.',
-    deliveryTerms: '1. Mpokeaji lazima ahakikishe idadi na ubora wa vifaa kabla ya kusaini hati hii.\n2. Malalamiko kuhusu uharibifu au upungufu lazima yawasilishwe papo hapo kwa msafirishaji.\n3. Sahihi ya mpokeaji inathibitisha kupokea mzigo ukiwa katika hali nzuri na timilifu.'
-  };
-
-  return {
-    shops,
-    categories,
-    products,
-    customers,
-    suppliers,
-    sales,
-    expenses,
-    transfers,
-    purchases,
-    stockAdjustments,
-    proformas: [],
-    deliveryNotes: [],
-    users,
-    settings
-  };
-}
-
-// Enterprise-Grade Persistent Database Engine with Zero Data Loss Guarantee
-class JsonDB {
-  constructor(filepath) {
-    this.filepath = filepath;
-    this.dir = path.dirname(filepath);
-    this.backupFile = path.join(this.dir, 'database.backup.json');
-    this.backupsDir = path.join(this.dir, 'backups');
-    this.data = null;
-    this.writeCount = 0;
-    this.lastBackupTime = Date.now();
-
-    // Ensure storage and backup directories exist
-    if (!fs.existsSync(this.dir)) {
-      fs.mkdirSync(this.dir, { recursive: true });
-    }
-    if (!fs.existsSync(this.backupsDir)) {
-      fs.mkdirSync(this.backupsDir, { recursive: true });
-    }
-
-    this.init();
-  }
-
-  init() {
-    let loaded = false;
-
-    // 1. Try Primary Database File
-    if (fs.existsSync(this.filepath)) {
-      try {
-        const raw = fs.readFileSync(this.filepath, 'utf-8');
-        if (raw && raw.trim().length > 0) {
-          this.data = JSON.parse(raw);
-          loaded = true;
-          console.log(`[DB Engine] Successfully loaded primary database from: ${this.filepath}`);
-        }
-      } catch (err) {
-        console.error(`[DB Engine] Warning: Failed to parse primary database:`, err.message);
-      }
-    }
-
-    // 2. If Primary failed or empty, try Secondary Mirror Backup
-    if (!loaded && fs.existsSync(this.backupFile)) {
-      try {
-        const raw = fs.readFileSync(this.backupFile, 'utf-8');
-        if (raw && raw.trim().length > 0) {
-          this.data = JSON.parse(raw);
-          loaded = true;
-          console.log(`[DB Engine] Restored database from secondary mirror backup: ${this.backupFile}`);
-          // Restore primary file immediately
-          this.saveAtomic();
-        }
-      } catch (err) {
-        console.error(`[DB Engine] Warning: Failed to parse secondary backup:`, err.message);
-      }
-    }
-
-    // 3. If Secondary failed, try the latest snapshot in backups/
-    if (!loaded && fs.existsSync(this.backupsDir)) {
-      try {
-        const snapshotFiles = fs.readdirSync(this.backupsDir)
-          .filter(f => f.endsWith('.json'))
-          .sort((a, b) => b.localeCompare(a)); // newest first
-
-        for (const snap of snapshotFiles) {
-          try {
-            const snapPath = path.join(this.backupsDir, snap);
-            const raw = fs.readFileSync(snapPath, 'utf-8');
-            if (raw && raw.trim().length > 0) {
-              this.data = JSON.parse(raw);
-              loaded = true;
-              console.log(`[DB Engine] Recovered database from historical snapshot: ${snap}`);
-              this.saveAtomic();
-              break;
-            }
-          } catch (e) {}
-        }
-      } catch (err) {
-        console.error(`[DB Engine] Error scanning snapshots:`, err.message);
-      }
-    }
-
-    // 4. Fallback only if no data file exists anywhere
-    if (!loaded) {
-      console.log(`[DB Engine] Initializing fresh clean production database.`);
-      this.data = getCleanProductionData();
-      this.saveAtomic();
-    } else {
-      // Reconcile and ensure all required collections exist without losing custom data
-      const defaultState = getCleanProductionData();
-      let modified = false;
-
-      Object.keys(defaultState).forEach(key => {
-        if (!this.data[key]) {
-          this.data[key] = defaultState[key];
-          modified = true;
-        }
-      });
-
-      // Ensure fixed users passwords remain accessible
-      if (Array.isArray(this.data.users)) {
-        const admin = this.data.users.find(u => u.role === 'admin' || u.id === 'usr-admin');
-        if (admin && admin.password !== 'RUMULI2026') {
-          admin.password = 'RUMULI2026';
-          modified = true;
-        }
-        const staff = this.data.users.filter(u => u.role !== 'admin');
-        staff.forEach(s => {
-          if (!s.password || s.password === '1234') {
-            s.password = 'KAZINI2026';
-            modified = true;
-          }
-        });
-      }
-
-      if (modified) {
-        this.saveAtomic();
-      }
-    }
-  }
-
-  // Atomic write to disk: write to .tmp, sync, rename, then mirror
-  saveAtomic() {
-    if (!this.data) return;
-
-    try {
-      const jsonContent = JSON.stringify(this.data, null, 2);
-      const tmpPath = `${this.filepath}.${Date.now()}.tmp`;
-
-      // 1. Write to temporary file and force flush
-      fs.writeFileSync(tmpPath, jsonContent, 'utf-8');
-
-      // 2. Atomic rename to primary file
-      try {
-        fs.renameSync(tmpPath, this.filepath);
-      } catch (renameErr) {
-        // Windows fallback if rename is locked
-        fs.copyFileSync(tmpPath, this.filepath);
-        try { fs.unlinkSync(tmpPath); } catch (e) {}
-      }
-
-      // 3. Save mirror backup
-      fs.writeFileSync(this.backupFile, jsonContent, 'utf-8');
-
-      // 4. Milestone automated snapshot (every 25 writes or every 30 minutes)
-      this.writeCount++;
-      const now = Date.now();
-      if (this.writeCount % 25 === 0 || (now - this.lastBackupTime > 30 * 60 * 1000)) {
-        this.createSnapshot();
-        this.lastBackupTime = now;
-      }
-    } catch (err) {
-      console.error('[DB Engine] Critical: Failed to persist database atomically:', err);
-    }
-  }
-
-  save() {
-    this.saveAtomic();
-  }
-
-  createSnapshot(tag = 'auto') {
-    try {
-      if (!fs.existsSync(this.backupsDir)) {
-        fs.mkdirSync(this.backupsDir, { recursive: true });
-      }
-      const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-      const filename = `db-snapshot-${tag}-${timestamp}.json`;
-      const snapPath = path.join(this.backupsDir, filename);
-
-      fs.writeFileSync(snapPath, JSON.stringify(this.data, null, 2), 'utf-8');
-
-      // Prune old snapshots, keep latest 20
-      const snapshots = fs.readdirSync(this.backupsDir)
-        .filter(f => f.startsWith('db-snapshot-') && f.endsWith('.json'))
-        .sort();
-
-      if (snapshots.length > 20) {
-        const toDelete = snapshots.slice(0, snapshots.length - 20);
-        toDelete.forEach(f => {
-          try { fs.unlinkSync(path.join(this.backupsDir, f)); } catch (e) {}
-        });
-      }
-
-      return filename;
-    } catch (err) {
-      console.error('[DB Engine] Failed to create snapshot:', err);
-      return null;
-    }
-  }
-
-  get(collection) {
-    if (!this.data) return [];
-    return this.data[collection] || [];
-  }
-
-  set(collection, items) {
-    if (!this.data) return;
-    this.data[collection] = items;
-    this.saveAtomic();
-  }
-
-  resetClean() {
-    this.createSnapshot('pre-wipe');
-    this.data = getCleanProductionData();
-    this.saveAtomic();
-    return this.data;
-  }
-}
-
-const db = new JsonDB(DB_FILE);
-
-// ================= API ROUTES =================
-
-// Health check
-app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', time: new Date().toISOString() });
-});
-
-// --- Shops / Branches ---
-app.get('/api/shops', (req, res) => {
+if (!process.env.VERCEL && fs.existsSync(path.join(__dirname,'.env'))) process.loadEnvFile(path.join(__dirname,'.env'));
+app.use(express.json({limit:'4mb'}));
+const {install,withStore}=require('./store');
+install(app);
+app.get('/api/shops', withStore((req, res, db) => {
   res.json(db.get('shops'));
-});
+}));
 
-app.post('/api/shops', (req, res) => {
+app.post('/api/shops', withStore((req, res, db) => {
   const shops = db.get('shops');
   const newShop = {
     id: `shop-${Date.now()}`,
@@ -399,23 +30,23 @@ app.post('/api/shops', (req, res) => {
   shops.push(newShop);
   db.set('shops', shops);
   res.status(201).json(newShop);
-});
+}));
 
-app.put('/api/shops/:id', (req, res) => {
+app.put('/api/shops/:id', withStore((req, res, db) => {
   const shops = db.get('shops');
   const index = shops.findIndex(s => s.id === req.params.id);
   if (index === -1) return res.status(404).json({ error: 'Shop not found' });
   shops[index] = { ...shops[index], ...req.body };
   db.set('shops', shops);
   res.json(shops[index]);
-});
+}));
 
 // --- Categories ---
-app.get('/api/categories', (req, res) => {
+app.get('/api/categories', withStore((req, res, db) => {
   res.json(db.get('categories'));
-});
+}));
 
-app.post('/api/categories', (req, res) => {
+app.post('/api/categories', withStore((req, res, db) => {
   const categories = db.get('categories');
   const newCat = {
     id: `cat-${Date.now()}`,
@@ -425,10 +56,10 @@ app.post('/api/categories', (req, res) => {
   categories.push(newCat);
   db.set('categories', categories);
   res.status(201).json(newCat);
-});
+}));
 
 // --- Products & Inventory ---
-app.get('/api/products', (req, res) => {
+app.get('/api/products', withStore((req, res, db) => {
   const { category, search } = req.query;
   let products = db.get('products');
 
@@ -447,9 +78,9 @@ app.get('/api/products', (req, res) => {
   }
 
   res.json(products);
-});
+}));
 
-app.post('/api/products', (req, res) => {
+app.post('/api/products', withStore((req, res, db) => {
   const products = db.get('products');
   const shops = db.get('shops');
 
@@ -462,7 +93,7 @@ app.post('/api/products', (req, res) => {
 
   const newProduct = {
     id: `prod-${Date.now()}`,
-    sku: req.body.sku || `SKU-${Math.floor(1000 + Math.random() * 9000)}`,
+    sku: req.body.sku || `SKU-${randomUUID().slice(0,12)}`,
     barcode: req.body.barcode || `${Math.floor(6001000000 + Math.random() * 999999)}`,
     name: req.body.name,
     category: req.body.category || 'General Hardware',
@@ -480,10 +111,10 @@ app.post('/api/products', (req, res) => {
   products.unshift(newProduct);
   db.set('products', products);
   res.status(201).json(newProduct);
-});
+}));
 
 // Bulk Import Products (From CSV / Excel)
-app.post('/api/products/bulk', (req, res) => {
+app.post('/api/products/bulk', withStore((req, res, db) => {
   const incoming = req.body.products;
   if (!Array.isArray(incoming) || incoming.length === 0) {
     return res.status(400).json({ error: 'No products provided for bulk import' });
@@ -504,7 +135,7 @@ app.post('/api/products/bulk', (req, res) => {
 
     const newProd = {
       id: `prod-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
-      sku: item.sku || `SKU-${Math.floor(1000 + Math.random() * 9000)}`,
+      sku: item.sku || `SKU-${randomUUID().slice(0,12)}`,
       barcode: item.barcode || `${Math.floor(6001000000 + Math.random() * 999999)}`,
       name: item.name.trim(),
       category: item.category || 'General Hardware',
@@ -525,15 +156,15 @@ app.post('/api/products/bulk', (req, res) => {
 
   db.set('products', products);
   res.json({ success: true, count: addedCount, products });
-});
+}));
 
 // Clear All Products
-app.post('/api/products/clear-all', (req, res) => {
+app.post('/api/products/clear-all', withStore((req, res, db) => {
   db.set('products', []);
   res.json({ success: true, message: 'Inventory cleared' });
-});
+}));
 
-app.put('/api/products/:id', (req, res) => {
+app.put('/api/products/:id', withStore((req, res, db) => {
   const products = db.get('products');
   const index = products.findIndex(p => p.id === req.params.id);
   if (index === -1) return res.status(404).json({ error: 'Product not found' });
@@ -549,9 +180,9 @@ app.put('/api/products/:id', (req, res) => {
 
   db.set('products', products);
   res.json(products[index]);
-});
+}));
 
-app.delete('/api/products/:id', (req, res) => {
+app.delete('/api/products/:id', withStore((req, res, db) => {
   const rawId = req.params.id;
   const decodedId = decodeURIComponent(rawId);
   let products = db.get('products');
@@ -566,11 +197,12 @@ app.delete('/api/products/:id', (req, res) => {
   const deletedCount = initialCount - products.length;
   console.log(`[DB Engine] Deleted product ${rawId} (removed: ${deletedCount}, remaining: ${products.length})`);
   res.json({ success: true, count: products.length, deletedCount });
-});
+}));
 
 // Stock adjustment
-app.post('/api/products/:id/adjust', (req, res) => {
+app.post('/api/products/:id/adjust', withStore((req, res, db) => {
   const { shopId, newQty, reason, notes, performedBy } = req.body;
+  if (!db.get('shops').some(s=>s.id===shopId) || !Number.isFinite(Number(newQty)) || Number(newQty)<0) return res.status(400).json({error:'Invalid stock quantity or branch.'});
   const products = db.get('products');
   const adjustments = db.get('stockAdjustments');
 
@@ -600,17 +232,18 @@ app.post('/api/products/:id/adjust', (req, res) => {
   db.set('stockAdjustments', adjustments);
 
   res.json({ product, adjustment: adjRecord });
-});
+}));
 
 // --- Customers & Debts (Customer Credit) ---
-app.get('/api/customers', (req, res) => {
+app.get('/api/customers', withStore((req, res, db) => {
   res.json(db.get('customers'));
-});
+}));
 
-app.post('/api/customers', (req, res) => {
+app.post('/api/customers', withStore((req, res, db) => {
   const customers = db.get('customers');
   const newCustomer = {
-    id: `cust-${Date.now()}`,
+    id: 'cust-'+randomUUID(),
+    shopId: req.body.shopId || 'shop-main',
     name: req.body.name,
     phone: req.body.phone || '',
     email: req.body.email || '',
@@ -623,9 +256,9 @@ app.post('/api/customers', (req, res) => {
   customers.push(newCustomer);
   db.set('customers', customers);
   res.status(201).json(newCustomer);
-});
+}));
 
-app.put('/api/customers/:id', (req, res) => {
+app.put('/api/customers/:id', withStore((req, res, db) => {
   const customers = db.get('customers');
   const index = customers.findIndex(c => c.id === req.params.id);
   if (index === -1) return res.status(404).json({ error: 'Customer not found' });
@@ -633,13 +266,13 @@ app.put('/api/customers/:id', (req, res) => {
   customers[index] = { ...customers[index], ...req.body };
   db.set('customers', customers);
   res.json(customers[index]);
-});
+}));
 
 // Customer Debt Payment
-app.post('/api/customers/:id/pay-debt', (req, res) => {
+app.post('/api/customers/:id/pay-debt', withStore((req, res, db) => {
   const { amount, paymentMethod, reference, receivedBy } = req.body;
   const payAmt = Number(amount);
-  if (isNaN(payAmt) || payAmt <= 0) {
+  if (!Number.isFinite(payAmt) || payAmt <= 0) {
     return res.status(400).json({ error: 'Invalid payment amount' });
   }
 
@@ -658,6 +291,7 @@ app.post('/api/customers/:id/pay-debt', (req, res) => {
     }
   }
 
+  if (payAmt > Number(customer.currentDebt)) return res.status(400).json({error:'Payment exceeds outstanding balance.'});
   customer.currentDebt = Math.max(0, customer.currentDebt - payAmt);
 
   const debtPaymentRecord = {
@@ -706,11 +340,11 @@ app.post('/api/customers/:id/pay-debt', (req, res) => {
     customer,
     receipt: debtPaymentRecord
   });
-});
+}));
 
 // --- POS Sales ---
-app.get('/api/sales', (req, res) => {
-  const { shopId, date, limit = 100 } = req.query;
+app.get('/api/sales', withStore((req, res, db) => {
+  const { shopId, date, limit } = req.query;
   let sales = db.get('sales');
 
   if (shopId && shopId !== 'all') {
@@ -721,10 +355,10 @@ app.get('/api/sales', (req, res) => {
     sales = sales.filter(s => s.createdAt.startsWith(date));
   }
 
-  res.json(sales.slice(0, Number(limit)));
-});
+  res.json(limit ? sales.slice(0, Number(limit)) : sales);
+}));
 
-app.post('/api/sales', (req, res) => {
+app.post('/api/sales', withStore((req, res, db) => {
   const {
     shopId,
     shopName,
@@ -743,7 +377,7 @@ app.post('/api/sales', (req, res) => {
     paymentDetails
   } = req.body;
 
-  if (!items || !items.length) {
+  if (!Array.isArray(items) || !items.length) {
     return res.status(400).json({ error: 'Cannot checkout with empty items' });
   }
 
@@ -759,6 +393,36 @@ app.post('/api/sales', (req, res) => {
     }
   }
 
+  if (!db.get('shops').some(shop => shop.id === shopId)) return res.status(400).json({error:'Select a valid branch.'});
+  if (paymentMethod === 'credit' && !customers.some(customer => customer.id === customerId)) {
+    return res.status(400).json({error:'Select a registered customer for a credit sale.'});
+  }
+  let netTotal = 0;
+  const quantities = new Map();
+  for (const item of items) {
+    const quantity = Number(item.quantity);
+    const product = products.find(p => p.id === item.productId);
+    if (!product || !Number.isFinite(quantity) || quantity <= 0) return res.status(400).json({error:'Invalid sale item or quantity.'});
+    const lineGross = quantity * Number(item.unitPrice);
+    const lineNet = Number(item.total);
+    if (!Number.isFinite(lineGross) || !Number.isFinite(lineNet) || lineNet < 0 || lineNet > lineGross + 0.001) {
+      return res.status(400).json({error:'Check item prices and discounts.'});
+    }
+    item.costPrice = Number(product.costPrice || 0);
+    netTotal += lineNet;
+    const requested = quantity + (quantities.get(product.id) || 0);
+    if (requested > Number(product.stock?.[shopId] || 0)) return res.status(409).json({error:'Insufficient branch stock for ' + product.name});
+    quantities.set(product.id,requested);
+  }
+  const rate = Number(taxRate ?? 0);
+  if (rate && rate!==Number(db.data.settings.taxRate ?? 18)) return res.status(400).json({error:'VAT rate changed. Refresh the sale.'});
+  const expectedVat = Math.round(netTotal * rate / 100);
+  if (!Number.isFinite(rate) || rate < 0 || rate > 100 ||
+      Number(taxAmount ?? 0) !== expectedVat || !Number.isFinite(Number(grandTotal)) ||
+      Math.abs(Number(grandTotal) - netTotal - expectedVat) > 0.005) {
+    return res.status(400).json({error:'The receipt total or VAT differs from the cart. Review the sale.'});
+  }
+  if (paymentMethod==='split' && Math.abs(Number(paymentDetails?.splitCash)+Number(paymentDetails?.splitMpesa)-Number(grandTotal))>0.005) return res.status(400).json({error:'Split payments must match the receipt total.'});
   // Decrement inventory
   items.forEach(cartItem => {
     const prod = products.find(p => p.id === cartItem.productId);
@@ -776,7 +440,7 @@ app.post('/api/sales', (req, res) => {
     }
   }
 
-  const invNumber = req.body.id || `INV-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`;
+  const invNumber = req.body.id || `INV-${new Date().getFullYear()}-${randomUUID().slice(0,12)}`;
   const newSale = {
     id: invNumber,
     shopId,
@@ -798,6 +462,12 @@ app.post('/api/sales', (req, res) => {
     createdAt: req.body.createdAt || new Date().toISOString()
   };
 
+  if (req.body.proformaId) {
+    const quote=db.get('proformas').find(q=>q.id===req.body.proformaId);
+    if (!quote || quote.status==='converted' || quote.shopId!==shopId) return res.status(409).json({error:'Check quotation status and branch.'});
+    quote.status='converted';
+    quote.convertedSaleId=newSale.id;
+  }
   sales.unshift(newSale);
 
   db.set('products', products);
@@ -805,10 +475,10 @@ app.post('/api/sales', (req, res) => {
   db.set('sales', sales);
 
   res.status(201).json(newSale);
-});
+}));
 
 // --- Proforma Invoices ---
-app.get('/api/proformas', (req, res) => {
+app.get('/api/proformas', withStore((req, res, db) => {
   const { shopId, status } = req.query;
   let proformas = db.get('proformas');
   if (shopId && shopId !== 'all') {
@@ -818,9 +488,9 @@ app.get('/api/proformas', (req, res) => {
     proformas = proformas.filter(p => p.status === status);
   }
   res.json(proformas);
-});
+}));
 
-app.post('/api/proformas', (req, res) => {
+app.post('/api/proformas', withStore((req, res, db) => {
   const {
     shopId,
     shopName,
@@ -847,7 +517,7 @@ app.post('/api/proformas', (req, res) => {
   }
 
   const proformas = db.get('proformas');
-  const proformaNumber = `PROF-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`;
+  const proformaNumber = `PROF-${new Date().getFullYear()}-${randomUUID().slice(0,12)}`;
 
   // Default validUntil to 14 days ahead if not specified
   const expiryDate = validUntil || new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
@@ -873,7 +543,7 @@ app.post('/api/proformas', (req, res) => {
       unitPrice: Number(it.unitPrice) || 0,
       discount: Number(it.discount) || 0,
       priceType: it.priceType || 'retail',
-      total: Number(it.total) || ((Number(it.unitPrice) || 0) * (Number(it.quantity) || 1))
+      total: it.total != null ? Number(it.total) : ((Number(it.unitPrice) || 0) * (Number(it.quantity) || 1))
     })),
     subtotal: Number(subtotal) || 0,
     discountTotal: Number(discountTotal) || 0,
@@ -890,9 +560,9 @@ app.post('/api/proformas', (req, res) => {
   proformas.unshift(newProforma);
   db.set('proformas', proformas);
   res.status(201).json(newProforma);
-});
+}));
 
-app.put('/api/proformas/:id', (req, res) => {
+app.put('/api/proformas/:id', withStore((req, res, db) => {
   const proformas = db.get('proformas');
   const index = proformas.findIndex(p => p.id === req.params.id);
   if (index === -1) {
@@ -907,16 +577,16 @@ app.put('/api/proformas/:id', (req, res) => {
 
   db.set('proformas', proformas);
   res.json(proformas[index]);
-});
+}));
 
-app.delete('/api/proformas/:id', (req, res) => {
+app.delete('/api/proformas/:id', withStore((req, res, db) => {
   const proformas = db.get('proformas').filter(p => p.id !== req.params.id);
   db.set('proformas', proformas);
   res.json({ success: true, message: 'Proforma invoice deleted' });
-});
+}));
 
 // --- Delivery Notes / Dispatch Manifests ---
-app.get('/api/delivery-notes', (req, res) => {
+app.get('/api/delivery-notes', withStore((req, res, db) => {
   const { shopId, status } = req.query;
   let deliveryNotes = db.get('deliveryNotes');
   if (shopId && shopId !== 'all') {
@@ -926,9 +596,9 @@ app.get('/api/delivery-notes', (req, res) => {
     deliveryNotes = deliveryNotes.filter(d => d.status === status);
   }
   res.json(deliveryNotes);
-});
+}));
 
-app.post('/api/delivery-notes', (req, res) => {
+app.post('/api/delivery-notes', withStore((req, res, db) => {
   const {
     orderRef,
     shopId,
@@ -953,7 +623,7 @@ app.post('/api/delivery-notes', (req, res) => {
   }
 
   const deliveryNotes = db.get('deliveryNotes');
-  const deliveryNumber = `DN-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`;
+  const deliveryNumber = `DN-${new Date().getFullYear()}-${randomUUID().slice(0,12)}`;
 
   const newDeliveryNote = {
     id: deliveryNumber,
@@ -988,9 +658,9 @@ app.post('/api/delivery-notes', (req, res) => {
   deliveryNotes.unshift(newDeliveryNote);
   db.set('deliveryNotes', deliveryNotes);
   res.status(201).json(newDeliveryNote);
-});
+}));
 
-app.put('/api/delivery-notes/:id', (req, res) => {
+app.put('/api/delivery-notes/:id', withStore((req, res, db) => {
   const deliveryNotes = db.get('deliveryNotes');
   const index = deliveryNotes.findIndex(d => d.id === req.params.id);
   if (index === -1) {
@@ -1010,20 +680,20 @@ app.put('/api/delivery-notes/:id', (req, res) => {
   deliveryNotes[index] = updated;
   db.set('deliveryNotes', deliveryNotes);
   res.json(updated);
-});
+}));
 
-app.delete('/api/delivery-notes/:id', (req, res) => {
+app.delete('/api/delivery-notes/:id', withStore((req, res, db) => {
   const deliveryNotes = db.get('deliveryNotes').filter(d => d.id !== req.params.id);
   db.set('deliveryNotes', deliveryNotes);
   res.json({ success: true, message: 'Delivery note deleted' });
-});
+}));
 
 // --- Suppliers & Purchases ---
-app.get('/api/suppliers', (req, res) => {
+app.get('/api/suppliers', withStore((req, res, db) => {
   res.json(db.get('suppliers'));
-});
+}));
 
-app.post('/api/suppliers', (req, res) => {
+app.post('/api/suppliers', withStore((req, res, db) => {
   const suppliers = db.get('suppliers');
   const newSup = {
     id: `sup-${Date.now()}`,
@@ -1038,13 +708,13 @@ app.post('/api/suppliers', (req, res) => {
   suppliers.push(newSup);
   db.set('suppliers', suppliers);
   res.status(201).json(newSup);
-});
+}));
 
-app.get('/api/purchases', (req, res) => {
+app.get('/api/purchases', withStore((req, res, db) => {
   res.json(db.get('purchases'));
-});
+}));
 
-app.post('/api/purchases', (req, res) => {
+app.post('/api/purchases', withStore((req, res, db) => {
   const purchases = db.get('purchases');
   const products = db.get('products');
   const suppliers = db.get('suppliers');
@@ -1062,7 +732,7 @@ app.post('/api/purchases', (req, res) => {
   } = req.body;
 
   const newPO = {
-    id: `PO-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
+    id: `PO-${new Date().getFullYear()}-${randomUUID().slice(0,12)}`,
     supplierId,
     supplierName,
     shopId,
@@ -1103,14 +773,14 @@ app.post('/api/purchases', (req, res) => {
   purchases.unshift(newPO);
   db.set('purchases', purchases);
   res.status(201).json(newPO);
-});
+}));
 
 // --- Inter-Shop Transfers ---
-app.get('/api/transfers', (req, res) => {
+app.get('/api/transfers', withStore((req, res, db) => {
   res.json(db.get('transfers'));
-});
+}));
 
-app.post('/api/transfers', (req, res) => {
+app.post('/api/transfers', withStore((req, res, db) => {
   const transfers = db.get('transfers');
   const products = db.get('products');
   const { fromShopId, fromShopName, toShopId, toShopName, items, notes, dispatchedBy } = req.body;
@@ -1119,16 +789,18 @@ app.post('/api/transfers', (req, res) => {
     return res.status(400).json({ error: 'Source and destination branches cannot be the same' });
   }
 
-  items.forEach(item => {
+  if (!Array.isArray(items) || !items.length || ![fromShopId,toShopId].every(id=>db.get('shops').some(shop=>shop.id===id))) return res.status(400).json({error:'Select branches and products.'});
+  for (const item of items) {
     const prod = products.find(p => p.id === item.productId);
+    if (!(Number(item.quantity)>0) || !(Number(prod?.stock?.[fromShopId])>=Number(item.quantity))) return res.status(409).json({error:'Insufficient source stock.'});
     if (prod && prod.stock) {
       const cur = Number(prod.stock[fromShopId] || 0);
       prod.stock[fromShopId] = Math.max(0, cur - Number(item.quantity));
     }
-  });
+  }
 
   const newTransfer = {
-    id: `TRF-${Math.floor(1000 + Math.random() * 9000)}`,
+    id: `TRF-${randomUUID().slice(0,12)}`,
     fromShopId,
     fromShopName,
     toShopId,
@@ -1146,9 +818,9 @@ app.post('/api/transfers', (req, res) => {
   db.set('transfers', transfers);
 
   res.status(201).json(newTransfer);
-});
+}));
 
-app.put('/api/transfers/:id/status', (req, res) => {
+app.put('/api/transfers/:id/status', withStore((req, res, db) => {
   const { status, receivedBy } = req.body;
   const transfers = db.get('transfers');
   const products = db.get('products');
@@ -1156,6 +828,7 @@ app.put('/api/transfers/:id/status', (req, res) => {
 
   if (!trf) return res.status(404).json({ error: 'Transfer not found' });
 
+  if (trf.status !== 'in_transit') return res.json(trf);
   if (status === 'received' && trf.status !== 'received') {
     trf.items.forEach(item => {
       const prod = products.find(p => p.id === item.productId);
@@ -1178,19 +851,19 @@ app.put('/api/transfers/:id/status', (req, res) => {
   db.set('products', products);
   db.set('transfers', transfers);
   res.json(trf);
-});
+}));
 
 // --- Expenses ---
-app.get('/api/expenses', (req, res) => {
+app.get('/api/expenses', withStore((req, res, db) => {
   const { shopId } = req.query;
   let expenses = db.get('expenses');
   if (shopId && shopId !== 'all') {
     expenses = expenses.filter(e => e.shopId === shopId);
   }
   res.json(expenses);
-});
+}));
 
-app.post('/api/expenses', (req, res) => {
+app.post('/api/expenses', withStore((req, res, db) => {
   const expenses = db.get('expenses');
   const newExp = {
     id: `exp-${Date.now()}`,
@@ -1208,136 +881,17 @@ app.post('/api/expenses', (req, res) => {
   expenses.unshift(newExp);
   db.set('expenses', expenses);
   res.status(201).json(newExp);
-});
+}));
 
-app.delete('/api/expenses/:id', (req, res) => {
+app.delete('/api/expenses/:id', withStore((req, res, db) => {
   let expenses = db.get('expenses');
   expenses = expenses.filter(e => e.id !== req.params.id);
   db.set('expenses', expenses);
   res.json({ success: true });
-});
+}));
 
 // --- Users & Auth ---
-app.get('/api/users', (req, res) => {
-  res.json(db.get('users'));
-});
-
-app.post('/api/users/login', (req, res) => {
-  const { username, email, password, pin } = req.body;
-  const users = db.get('users');
-
-  const identifier = (username || email || '').trim().toLowerCase();
-  let user = null;
-
-  if (identifier && password) {
-    user = users.find(u => 
-      ((u.username && u.username.toLowerCase() === identifier) || 
-       (u.email && u.email.toLowerCase() === identifier)) &&
-      u.password === password &&
-      u.active
-    );
-  } else if (pin) {
-    user = users.find(u => u.pin === pin && u.active);
-  } else if (identifier && !password && !pin) {
-    // Cannot log in without password or PIN
-    user = null;
-  }
-
-  if (!user) {
-    return res.status(401).json({ error: 'Invalid username, email, password, or PIN' });
-  }
-
-  res.json({
-    id: user.id,
-    username: user.username,
-    email: user.email || '',
-    name: user.name,
-    role: user.role,
-    assignedShopId: user.assignedShopId,
-    phone: user.phone || '',
-    pin: user.pin
-  });
-});
-
-app.post('/api/users/register', (req, res) => {
-  const { name, email, username, password, pin, role, assignedShopId, phone } = req.body;
-
-  if (!name || (!email && !username)) {
-    return res.status(400).json({ error: 'Full name and email or username are required' });
-  }
-
-  const users = db.get('users');
-  const userIdentifier = (email || username || '').trim().toLowerCase();
-
-  const existing = users.find(u => 
-    (u.email && u.email.toLowerCase() === userIdentifier) || 
-    (u.username && u.username.toLowerCase() === userIdentifier)
-  );
-
-  if (existing) {
-    return res.status(400).json({ error: 'An account with this email or username already exists' });
-  }
-
-  const generatedUsername = username ? username.trim() : (email ? email.split('@')[0] : `user_${Date.now().toString().slice(-4)}`);
-  const finalRole = (role === 'admin' || role === 'owner') ? 'admin' : (role || 'cashier');
-
-  const newUser = {
-    id: `usr-${Date.now()}`,
-    username: generatedUsername,
-    name: name.trim(),
-    email: email ? email.trim() : '',
-    password: password || '',
-    role: finalRole,
-    pin: pin ? pin.trim() : (finalRole === 'admin' ? '1234' : '0000'),
-    assignedShopId: assignedShopId || 'shop-main',
-    phone: phone ? phone.trim() : '',
-    active: true,
-    createdAt: new Date().toISOString()
-  };
-
-  users.push(newUser);
-  db.set('users', users);
-
-  res.status(201).json({
-    success: true,
-    user: newUser
-  });
-});
-
-app.post('/api/users', (req, res) => {
-  const users = db.get('users');
-  const newUser = {
-    id: `usr-${Date.now()}`,
-    username: req.body.username || (req.body.email ? req.body.email.split('@')[0] : `user_${Date.now().toString().slice(-4)}`),
-    name: req.body.name,
-    email: req.body.email || '',
-    password: req.body.password || '',
-    role: req.body.role || 'cashier',
-    pin: req.body.pin || '1234',
-    assignedShopId: req.body.assignedShopId || 'shop-main',
-    phone: req.body.phone || '',
-    active: true,
-    createdAt: new Date().toISOString()
-  };
-  users.push(newUser);
-  db.set('users', users);
-  res.status(201).json(newUser);
-});
-
-app.delete('/api/users/:id', (req, res) => {
-  let users = db.get('users');
-  const target = users.find(u => u.id === req.params.id);
-  if (!target) return res.status(404).json({ error: 'User not found' });
-  if (target.role === 'admin' || target.id === 'usr-admin') {
-    return res.status(403).json({ error: 'Cannot delete admin user' });
-  }
-  users = users.filter(u => u.id !== req.params.id);
-  db.set('users', users);
-  res.json({ success: true });
-});
-
-// --- Settings ---
-app.get('/api/settings', (req, res) => {
+app.get('/api/settings', withStore((req, res, db) => {
   const current = db.data.settings || {};
   if (!current.currencySymbol || current.currencySymbol === 'KSh' || current.currencySymbol === 'Ksh' || current.currencySymbol === 'TSh') {
     current.currencySymbol = 'Tsh';
@@ -1350,9 +904,10 @@ app.get('/api/settings', (req, res) => {
     current.tagline = 'OUR DUTY IS TO DELIGHT YOU.';
   }
   res.json(current);
-});
+}));
 
-app.post('/api/settings', (req, res) => {
+app.post('/api/settings', withStore((req, res, db) => {
+  if (req.body.taxRate != null && !(Number(req.body.taxRate)>=0 && Number(req.body.taxRate)<=100)) return res.status(400).json({error:'Invalid VAT rate.'});
   db.data.settings = { ...db.data.settings, ...req.body };
   if (!db.data.settings.currencySymbol || db.data.settings.currencySymbol === 'KSh' || db.data.settings.currencySymbol === 'Ksh' || db.data.settings.currencySymbol === 'TSh') {
     db.data.settings.currencySymbol = 'Tsh';
@@ -1363,12 +918,12 @@ app.post('/api/settings', (req, res) => {
   }
   db.save();
   res.json(db.data.settings);
-});
+}));
 
 // --- Financial Analytics Summary ---
-app.get('/api/analytics/summary', (req, res) => {
+app.get('/api/analytics/summary', withStore((req, res, db) => {
   const { shopId } = req.query;
-  const sales = db.get('sales').filter(s => (shopId && shopId !== 'all') ? s.shopId === shopId : true);
+  const sales = db.get('sales').filter(s => !s.paymentDetails?.isDebtRepayment).filter(s => (shopId && shopId !== 'all') ? s.shopId === shopId : true);
   const expenses = db.get('expenses').filter(e => (shopId && shopId !== 'all') ? e.shopId === shopId : true);
   const products = db.get('products');
   const customers = db.get('customers');
@@ -1382,7 +937,7 @@ app.get('/api/analytics/summary', (req, res) => {
       totalCOGS += (Number(item.costPrice) || 0) * (Number(item.quantity) || 0);
     });
   });
-  const grossProfit = totalRevenue - totalCOGS;
+  const grossProfit = totalRevenue - totalCOGS - sales.reduce((sum,s)=>sum+Number(s.taxAmount || 0),0);
 
   const totalExpenses = expenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
   const netProfit = grossProfit - totalExpenses;
@@ -1404,7 +959,7 @@ app.get('/api/analytics/summary', (req, res) => {
     }
   });
 
-  const totalReceivables = customers.reduce((sum, c) => sum + (Number(c.currentDebt) || 0), 0);
+  const totalReceivables = customers.filter(c=>!shopId || shopId==='all' || c.shopId===shopId).reduce((sum, c) => sum + (Number(c.currentDebt) || 0), 0);
   const totalPayables = suppliers.reduce((sum, s) => sum + (Number(s.outstandingBalance) || 0), 0);
 
   const paymentBreakdown = {
@@ -1416,14 +971,17 @@ app.get('/api/analytics/summary', (req, res) => {
   };
   sales.forEach(s => {
     const m = (s.paymentMethod || 'cash').toLowerCase();
-    if (paymentBreakdown[m] !== undefined) {
+    if (m==='split') {
+      paymentBreakdown.cash+=Number(s.paymentDetails?.splitCash || 0);
+      paymentBreakdown.mpesa+=Number(s.paymentDetails?.splitMpesa || 0);
+    } else if (Object.hasOwn(paymentBreakdown,m)) {
       paymentBreakdown[m] += Number(s.grandTotal) || 0;
     } else {
       paymentBreakdown.cash += Number(s.grandTotal) || 0;
     }
   });
 
-  const productSalesMap = {};
+  const productSalesMap = Object.create(null);
   sales.forEach(s => {
     (s.items || []).forEach(i => {
       if (!productSalesMap[i.name]) {
@@ -1453,87 +1011,13 @@ app.get('/api/analytics/summary', (req, res) => {
     paymentBreakdown,
     topSelling
   });
-});
+}));
 
 // --- System Wipe / Reset to Clean Production ---
-app.post('/api/system/reset-clean', (req, res) => {
-  const cleanData = db.resetClean();
-  res.json({ success: true, message: 'System wiped to clean production state', data: cleanData });
+app.use('/api', (error,req,res,next) => {
+  console.error('Store operation failed',error.code || error.name);
+  res.status(500).json({error:'Unable to complete the request. Refresh to check the saved records.'});
 });
-
-// Clear only transactions (keep product catalog & customers)
-app.post('/api/system/clear-transactions', (req, res) => {
-  db.set('sales', []);
-  db.set('expenses', []);
-  db.set('transfers', []);
-  db.set('purchases', []);
-  db.set('stockAdjustments', []);
-  db.set('proformas', []);
-  db.set('deliveryNotes', []);
-  
-  // Reset customer debts
-  const customers = db.get('customers').map(c => ({ ...c, currentDebt: 0 }));
-  db.set('customers', customers);
-
-  // Reset supplier debts
-  const suppliers = db.get('suppliers').map(s => ({ ...s, outstandingBalance: 0 }));
-  db.set('suppliers', suppliers);
-
-  res.json({ success: true, message: 'All transactions cleared and debts zeroed out' });
-});
-
-// Export Backup JSON
-app.get('/api/system/export', (req, res) => {
-  res.setHeader('Content-Type', 'application/json');
-  res.setHeader('Content-Disposition', `attachment; filename=jenga-kwanza-production-backup-${new Date().toISOString().split('T')[0]}.json`);
-  res.send(JSON.stringify(db.data, null, 2));
-});
-
-// Import Backup JSON
-app.post('/api/system/import', (req, res) => {
-  if (!req.body || typeof req.body !== 'object') {
-    return res.status(400).json({ error: 'Invalid backup file structure' });
-  }
-  db.data = { ...db.data, ...req.body };
-  db.save();
-  res.json({ success: true, message: 'Database restored successfully' });
-});
-
-// List Automatic Snapshots
-app.get('/api/system/snapshots', (req, res) => {
-  try {
-    if (!fs.existsSync(db.backupsDir)) {
-      return res.json([]);
-    }
-    const files = fs.readdirSync(db.backupsDir)
-      .filter(f => f.endsWith('.json'))
-      .sort((a, b) => b.localeCompare(a));
-
-    const list = files.map(filename => {
-      const filePath = path.join(db.backupsDir, filename);
-      const stat = fs.statSync(filePath);
-      return {
-        filename,
-        size: stat.size,
-        createdAt: stat.mtime
-      };
-    });
-    res.json(list);
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to list snapshots' });
-  }
-});
-
-// Create Manual Snapshot
-app.post('/api/system/create-snapshot', (req, res) => {
-  const filename = db.createSnapshot('manual');
-  if (filename) {
-    res.json({ success: true, filename, message: 'Automated backup snapshot created successfully' });
-  } else {
-    res.status(500).json({ error: 'Failed to create backup snapshot' });
-  }
-});
-
 // Serve frontend in production
 const CLIENT_DIST = path.join(__dirname, 'client', 'dist');
 if (fs.existsSync(CLIENT_DIST)) {
@@ -1552,7 +1036,6 @@ if (require.main === module) {
     console.log(`===================================================`);
     console.log(`  JENGA KWANZA BUSINESS MANAGEMENT & POS SYSTEM    `);
     console.log(`  Server running at: http://localhost:${PORT}      `);
-    console.log(`  Database File: ${DB_FILE}                        `);
     console.log(`===================================================`);
   });
 }

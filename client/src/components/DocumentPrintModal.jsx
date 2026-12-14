@@ -80,15 +80,18 @@ function numberToWords(amount) {
  * - 'thermal80': 80mm Standard POS Thermal Roll
  * - 'thermal58': 58mm Mobile/Handheld Bluetooth Thermal Roll
  */
-export default function DocumentPrintModal({
-  isOpen,
+export default function DocumentPrintModal(props) {
+  if (!props.isOpen || !props.documentData) return null;
+  return <DocumentPrintModalContent {...props} />;
+}
+
+function DocumentPrintModalContent({
   onClose,
   documentType = 'receipt', // 'receipt' | 'proforma' | 'delivery'
   documentData, // sale object | proforma object | delivery note object
   settings,
   defaultFormat = null
 }) {
-  if (!isOpen || !documentData) return null;
 
   // Selected printer format: 'a4' | 'thermal80' | 'thermal58'
   const [printerFormat, setPrinterFormat] = useState(

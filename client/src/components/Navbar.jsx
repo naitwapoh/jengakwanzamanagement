@@ -331,8 +331,8 @@ export default function Navbar({
               {queueItems.length === 0 ? (
                 <div className="bg-slate-950/40 border border-slate-800/60 rounded-xl p-4 text-center">
                   <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto mb-1.5" />
-                  <p className="text-xs font-bold text-emerald-300">All data is fully synchronized</p>
-                  <p className="text-[11px] text-slate-400 mt-0.5">No offline sales or adjustments waiting in queue</p>
+                  <p className="text-xs font-bold text-emerald-300">Cloud records</p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">Refresh to check for recent changes</p>
                 </div>
               ) : (
                 <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1 text-xs">
@@ -358,7 +358,7 @@ export default function Navbar({
             <div className="bg-slate-950/40 border border-slate-800 rounded-xl p-3 text-[11px] text-slate-400 mb-4 flex items-start space-x-2.5">
               <HardDrive className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
               <p>
-                <strong className="text-white">Zero Downtime Guarantee:</strong> You can create sales, print receipts, register customers, and issue quotes without any internet connection. All actions will automatically synchronize as soon as connection is restored.
+                Saving changes requires an internet connection. Refresh to load the latest records from other devices.
               </p>
             </div>
 
@@ -388,7 +388,7 @@ export default function Navbar({
                   className="flex-1 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs rounded-xl flex items-center justify-center space-x-2 transition cursor-pointer disabled:opacity-50"
                 >
                   <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
-                  <span>{isSyncing ? 'Syncing...' : 'Sync Transactions Now'}</span>
+                  <span>{isSyncing ? 'Syncing...' : 'Refresh records'}</span>
                 </button>
               )}
               <button

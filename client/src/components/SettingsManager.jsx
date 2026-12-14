@@ -25,11 +25,7 @@ import {
   UserPlus,
   KeyRound
 } from 'lucide-react';
-import { 
-  getSupabaseConfig, 
-  saveSupabaseConfig, 
-  testSupabaseConnection 
-} from '../supabase';
+import {getSupabase} from '../supabase';
 
 export default function SettingsManager({
   settings,
@@ -82,28 +78,9 @@ export default function SettingsManager({
       });
       setMessage('Staff member added successfully!');
       setTimeout(() => setMessage(''), 3000);
-    } finally {
+    } catch(error) { alert(error.message); } finally {
       setStaffSaving(false);
     }
-  };
-
-  // Supabase Configuration State
-  const [sbConfig, setSbConfig] = useState(getSupabaseConfig());
-  const [sbUrl, setSbUrl] = useState(sbConfig.url || '');
-  const [sbKey, setSbKey] = useState(sbConfig.anonKey || '');
-  const [sbTestResult, setSbTestResult] = useState(null);
-  const [sbTesting, setSbTesting] = useState(false);
-
-  const handleSaveSbConfig = async (e) => {
-    e.preventDefault();
-    setSbTesting(true);
-    setSbTestResult(null);
-
-    saveSupabaseConfig(sbUrl.trim(), sbKey.trim());
-    const res = await testSupabaseConnection();
-    setSbTesting(false);
-    setSbTestResult(res);
-    setSbConfig(getSupabaseConfig());
   };
 
   const handleSubmitSettings = async (e) => {
@@ -292,7 +269,7 @@ export default function SettingsManager({
               </label>
               <input
                 type="number"
-                value={formData.taxRate || 18}
+                value={formData.taxRate ?? 18}
                 onChange={(e) => setFormData({ ...formData, taxRate: Number(e.target.value) })}
                 className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold focus:bg-white"
               />
@@ -376,15 +353,13 @@ export default function SettingsManager({
                       type="file"
                       accept="image/*"
                       className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) {
-                          const reader = new FileReader();
-                          reader.onload = (ev) => {
-                            setFormData({ ...formData, logo: ev.target?.result });
-                          };
-                          reader.readAsDataURL(file);
-                        }
+                      onChange={async e => {
+                        const file=e.target.files?.[0];
+                        if (!file) return;
+                        const bucket=getSupabase().storage.from('business-logos');
+                        const {data,error}=await bucket.upload(crypto.randomUUID(),file);
+                        if(error) return alert(error.message);
+                        setFormData(prev=>({...prev,logo:bucket.getPublicUrl(data.path).data.publicUrl}));
                       }}
                     />
                   </label>
@@ -397,7 +372,7 @@ export default function SettingsManager({
                       Remove Logo
                     </button>
                   )}
-                  <p className="text-[10px] text-slate-500">Supports PNG, JPG, WebP or SVG format.</p>
+                  <p className="text-[10px] text-slate-500">Supports PNG, JPG or WebP up to 2 MiB.</p>
                 </div>
               </div>
             </div>
@@ -655,7 +630,7 @@ export default function SettingsManager({
             <div className="relative">
               <KeyRound className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
-                type="text"
+                type="password" autoComplete="new-password" minLength={8}
                 required
                 value={newStaff.password}
                 onChange={(e) => setNewStaff(prev => ({ ...prev, password: e.target.value }))}

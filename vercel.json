@@ -1,27 +1,20 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "services": {
-    "app": {
-      "root": ".",
-      "framework": "express"
-    },
-    "client": {
-      "root": "client",
-      "framework": "vite"
-    }
-  },
-  "rewrites": [
+  "framework": null,
+  "installCommand": "npm ci && npm ci --prefix client --include=dev",
+  "buildCommand": "npm run build",
+  "outputDirectory": "client/dist",
+  "routes": [
     {
-      "source": "/api/(.*)",
-      "destination": {
-        "service": "app"
-      }
+      "src": "/api(?:/.*)?",
+      "dest": "/api/index"
     },
     {
-      "source": "/(.*)",
-      "destination": {
-        "service": "client"
-      }
+      "handle": "filesystem"
+    },
+    {
+      "src": "/.*",
+      "dest": "/index.html"
     }
   ]
 }

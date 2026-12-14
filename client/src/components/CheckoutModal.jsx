@@ -12,12 +12,17 @@ import {
   UserCheck
 } from 'lucide-react';
 
-export default function CheckoutModal({
-  isOpen,
+export default function CheckoutModal(props) {
+  if (!props.isOpen) return null;
+  return <CheckoutModalContent {...props} />;
+}
+
+function CheckoutModalContent({
   onClose,
   cart,
   subtotal,
   discountTotal,
+  taxEnabled, onTaxChange,
   taxRate,
   taxAmount,
   grandTotal,
@@ -27,8 +32,8 @@ export default function CheckoutModal({
   settings,
   onCompleteSale
 }) {
-  if (!isOpen) return null;
 
+  const [receiptId] = useState(() => 'INV-' + crypto.randomUUID());
   const [paymentMethod, setPaymentMethod] = useState('cash'); // cash | mpesa | credit | card | split
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
   const [cashTendered, setCashTendered] = useState(grandTotal);
@@ -83,8 +88,8 @@ export default function CheckoutModal({
         }
       }
     } else if (paymentMethod === 'split') {
-      if (Number(splitCash) + Number(splitMpesa) < grandTotal) {
-        setError('Split payment total does not cover the grand total');
+      if (Math.abs(Number(splitCash) + Number(splitMpesa) - grandTotal) > 0.005) {
+        setError('Split payments must match the grand total');
         return;
       }
     }
@@ -121,6 +126,7 @@ export default function CheckoutModal({
       }
 
       const salePayload = {
+        id: receiptId,
         shopId: currentShop.id,
         shopName: currentShop.name,
         cashierId: currentUser.id,
@@ -136,7 +142,7 @@ export default function CheckoutModal({
           quantity: item.quantity,
           unitPrice: item.unitPrice,
           costPrice: item.costPrice || 0,
-          discount: item.discount || 0,
+          discount: Math.min(item.discount || 0, item.quantity * item.unitPrice),
           priceType: item.priceType,
           total: item.total
         })),
@@ -203,6 +209,14 @@ export default function CheckoutModal({
           <div className="text-right text-xs text-slate-500 space-y-0.5">
             <div>Subtotal: {settings.currencySymbol} {subtotal.toLocaleString()}</div>
             {discountTotal > 0 && <div className="text-emerald-600 font-semibold">Discount: -{settings.currencySymbol} {discountTotal.toLocaleString()}</div>}
+            <label className="block"><input type="checkbox" checked={taxEnabled} onChange={e => {
+              onTaxChange(e.target.checked);
+              const net = Math.max(0, subtotal - discountTotal);
+              const due = net + (e.target.checked ? Math.round(net * (settings.taxRate ?? 18) / 100) : 0);
+              setCashTendered(due);
+              setSplitCash(Math.round(due / 2));
+              setSplitMpesa(due - Math.round(due / 2));
+            }} /> Apply VAT ({settings.taxRate ?? 18}%)</label>
             {taxAmount > 0 && <div>VAT ({taxRate}%): {settings.currencySymbol} {taxAmount.toLocaleString()}</div>}
           </div>
         </div>

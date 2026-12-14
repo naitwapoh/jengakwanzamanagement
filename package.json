@@ -7,7 +7,9 @@
     "start": "node server.js",
     "server": "node server.js",
     "install:all": "npm install && npm --prefix client install",
-    "dev": "npm --prefix client run dev"
+    "dev": "npm --prefix client run dev",
+    "build": "npm --prefix client run build",
+    "test": "node test/store.cjs"
   },
   "keywords": [
     "pos",
@@ -20,7 +22,11 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "cors": "^2.8.6",
     "express": "^5.3.0"
+  },
+  "engines": {
+    "node": "24.x"
   }
 }

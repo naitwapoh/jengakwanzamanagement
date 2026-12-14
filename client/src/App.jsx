@@ -13,20 +13,8 @@ import ProformaManager from './components/ProformaManager';
 import DeliveryManager from './components/DeliveryManager';
 import LoginPage from './components/LoginPage';
 import DashboardOverview from './components/DashboardOverview';
-import { 
-  getActiveSupabaseUser, 
-  supabaseSignOut, 
-  onSupabaseAuthStateChange 
-} from './supabase';
-import { 
-  subscribeNetworkStatus, 
-  subscribeQueue, 
-  syncOfflineQueue, 
-  getOnlineStatus, 
-  getLocalCache, 
-  setLocalCache,
-  checkServerConnection 
-} from './utils/offlineSync';
+import {getSupabase, supabaseSignOut} from './supabase';
+import {getOnlineStatus,subscribeNetworkStatus,checkServerConnection} from './utils/offlineSync';
 import { Loader2, WifiOff, CheckCircle2, RefreshCw } from 'lucide-react';
 
 export default function App() {
@@ -41,47 +29,22 @@ export default function App() {
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncBanner, setSyncBanner] = useState(null);
 
-  // Authentication State
-  const [isAuthenticated, setIsAuthenticated] = useState(() => {
-    try {
-      const stored = localStorage.getItem('jk_auth_user');
-      return !!stored;
-    } catch {
-      return false;
-    }
-  });
-
-  // User & Modals State
-  const [currentUser, setCurrentUser] = useState(() => {
-    try {
-      const stored = localStorage.getItem('jk_auth_user');
-      if (stored) return JSON.parse(stored);
-    } catch (e) {
-      console.warn('Failed parsing stored auth user:', e);
-    }
-    return {
-      id: 'usr-admin',
-      name: 'Director / Store Owner',
-      role: 'admin',
-      pin: '1234'
-    };
-  });
-
-  // Data State with resilient local cache fallback
-  const [shops, setShops] = useState(() => getLocalCache('shops', []));
-  const [categories, setCategories] = useState(() => getLocalCache('categories', []));
-  const [products, setProducts] = useState(() => getLocalCache('products', []));
-  const [customers, setCustomers] = useState(() => getLocalCache('customers', []));
-  const [suppliers, setSuppliers] = useState(() => getLocalCache('suppliers', []));
-  const [sales, setSales] = useState(() => getLocalCache('sales', []));
-  const [proformas, setProformas] = useState(() => getLocalCache('proformas', []));
-  const [deliveryNotes, setDeliveryNotes] = useState(() => getLocalCache('deliveryNotes', []));
-  const [transfers, setTransfers] = useState(() => getLocalCache('transfers', []));
-  const [purchases, setPurchases] = useState(() => getLocalCache('purchases', []));
-  const [expenses, setExpenses] = useState(() => getLocalCache('expenses', []));
-  const [users, setUsers] = useState(() => getLocalCache('users', []));
+  const [currentUser,setCurrentUser]=useState(null);
+  const isAuthenticated=Boolean(currentUser);
+  const [loadError,setLoadError]=useState('');
+  const [shops, setShops] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [customers, setCustomers] = useState([]);
+  const [suppliers, setSuppliers] = useState([]);
+  const [sales, setSales] = useState([]);
+  const [proformas, setProformas] = useState([]);
+  const [deliveryNotes, setDeliveryNotes] = useState([]);
+  const [transfers, setTransfers] = useState([]);
+  const [purchases, setPurchases] = useState([]);
+  const [expenses, setExpenses] = useState([]);
+  const [users, setUsers] = useState([]);
   const [settings, setSettings] = useState(() => {
-    const cached = getLocalCache('settings', null);
     const defaults = {
       businessName: 'JENGA KWANZA HARDWARE & STORES',
       tagline: 'OUR DUTY IS TO DELIGHT YOU.',
@@ -98,15 +61,6 @@ export default function App() {
       copyrightNotice: '© 2026 JENGA KWANZA HARDWARE & STORES. Haki Zote Zimehifadhiwa / All Rights Reserved.',
       defaultPrinterType: 'a4'
     };
-    if (cached) {
-      return {
-        ...defaults,
-        ...cached,
-        phone: (!cached.phone || cached.phone.includes('700 000')) ? '0788989889 / 0713550104' : cached.phone,
-        email: (!cached.email || cached.email.includes('info@') || cached.email.includes('store@')) ? 'jengakwanzaltd@gmail.com' : cached.email,
-        address: (!cached.address || cached.address.includes('Kariakoo') || cached.address.includes('Main Street')) ? 'P.O.BOX 14991 ARUSHA' : cached.address,
-      };
-    }
     return defaults;
   });
   const [analytics, setAnalytics] = useState(null);
@@ -119,52 +73,31 @@ export default function App() {
   });
 
   // Fetch all initial data
-  const loadData = async () => {
+  const loadData = async (user) => {
+    setLoadError('');
+    setLoading(true);
     try {
-      const [
-        shopsRes,
-        catsRes,
-        prodsRes,
-        custsRes,
-        supsRes,
-        salesRes,
-        profRes,
-        delivRes,
-        trfsRes,
-        posRes,
-        expsRes,
-        usersRes,
-        settRes
-      ] = await Promise.all([
-        api.getShops().catch(err => { console.warn('shops error:', err); return []; }),
-        api.getCategories().catch(err => { console.warn('categories error:', err); return []; }),
-        api.getProducts().catch(err => { console.warn('products error:', err); return []; }),
-        api.getCustomers().catch(err => { console.warn('customers error:', err); return []; }),
-        api.getSuppliers().catch(err => { console.warn('suppliers error:', err); return []; }),
-        api.getSales().catch(err => { console.warn('sales error:', err); return []; }),
-        api.getProformas().catch(err => { console.warn('proformas error:', err); return []; }),
-        api.getDeliveryNotes().catch(err => { console.warn('delivery notes error:', err); return []; }),
-        api.getTransfers().catch(err => { console.warn('transfers error:', err); return []; }),
-        api.getPurchases().catch(err => { console.warn('purchases error:', err); return []; }),
-        api.getExpenses().catch(err => { console.warn('expenses error:', err); return []; }),
-        api.getUsers().catch(err => { console.warn('users error:', err); return []; }),
-        api.getSettings().catch(err => { console.warn('settings error:', err); return null; })
+      const admin=user.role==='admin';
+      const [shopsRes,catsRes,prodsRes,custsRes,supsRes,salesRes,profRes,delivRes,trfsRes,posRes,expsRes,usersRes,settRes]=await Promise.all([
+        api.getShops(),api.getCategories(),api.getProducts(),api.getCustomers(),
+        admin ? api.getSuppliers() : [],api.getSales(),api.getProformas(),api.getDeliveryNotes(),
+        admin ? api.getTransfers() : [],admin ? api.getPurchases() : [],admin ? api.getExpenses() : [],
+        admin ? api.getUsers() : [user],api.getSettings()
       ]);
-
-      if (Array.isArray(shopsRes)) { setShops(shopsRes); setLocalCache('shops', shopsRes); }
-      if (Array.isArray(catsRes)) { setCategories(catsRes); setLocalCache('categories', catsRes); }
-      if (Array.isArray(prodsRes)) { setProducts(prodsRes); setLocalCache('products', prodsRes); }
-      if (Array.isArray(custsRes)) { setCustomers(custsRes); setLocalCache('customers', custsRes); }
-      if (Array.isArray(supsRes)) { setSuppliers(supsRes); setLocalCache('suppliers', supsRes); }
-      if (Array.isArray(salesRes)) { setSales(salesRes); setLocalCache('sales', salesRes); }
-      if (Array.isArray(profRes)) { setProformas(profRes); setLocalCache('proformas', profRes); }
-      if (Array.isArray(delivRes)) { setDeliveryNotes(delivRes); setLocalCache('deliveryNotes', delivRes); }
-      if (Array.isArray(trfsRes)) { setTransfers(trfsRes); setLocalCache('transfers', trfsRes); }
-      if (Array.isArray(posRes)) { setPurchases(posRes); setLocalCache('purchases', posRes); }
-      if (Array.isArray(expsRes)) { setExpenses(expsRes); setLocalCache('expenses', expsRes); }
+      if (Array.isArray(shopsRes)) { setShops(shopsRes); }
+      if (Array.isArray(catsRes)) { setCategories(catsRes); }
+      if (Array.isArray(prodsRes)) { setProducts(prodsRes); }
+      if (Array.isArray(custsRes)) { setCustomers(custsRes); }
+      if (Array.isArray(supsRes)) { setSuppliers(supsRes); }
+      if (Array.isArray(salesRes)) { setSales(salesRes); }
+      if (Array.isArray(profRes)) { setProformas(profRes); }
+      if (Array.isArray(delivRes)) { setDeliveryNotes(delivRes); }
+      if (Array.isArray(trfsRes)) { setTransfers(trfsRes); }
+      if (Array.isArray(posRes)) { setPurchases(posRes); }
+      if (Array.isArray(expsRes)) { setExpenses(expsRes); }
       if (Array.isArray(usersRes) && usersRes.length) {
         setUsers(usersRes);
-        setLocalCache('users', usersRes);
+
         setCurrentUser(prev => {
           if (!prev) return usersRes[0];
           const match = usersRes.find(u => u.id === prev.id);
@@ -173,6 +106,7 @@ export default function App() {
       }
       if (settRes && typeof settRes === 'object') {
         const mergedSettings = {
+          ...settings,
           ...settRes,
           phone: (!settRes.phone || settRes.phone.includes('700 000')) ? '0788989889 / 0713550104' : settRes.phone,
           email: (!settRes.email || settRes.email.includes('info@') || settRes.email.includes('store@')) ? 'jengakwanzaltd@gmail.com' : settRes.email,
@@ -182,10 +116,10 @@ export default function App() {
           currency: 'TZS'
         };
         setSettings(mergedSettings);
-        setLocalCache('settings', mergedSettings);
+
       }
     } catch (err) {
-      console.error('Failed to load store data:', err);
+      setLoadError(err.message);
     } finally {
       setLoading(false);
     }
@@ -194,6 +128,7 @@ export default function App() {
   // Refresh analytics whenever shop or tab changes
   const refreshAnalytics = async () => {
     try {
+      if (currentUser?.role !== "admin") return;
       const summary = await api.getAnalyticsSummary({ shopId: currentShopId });
       setAnalytics(summary);
     } catch (err) {
@@ -201,156 +136,45 @@ export default function App() {
     }
   };
 
-  useEffect(() => {
-    loadData();
-
-    // Check & restore existing Supabase session if any
-    getActiveSupabaseUser().then(sbUser => {
-      if (sbUser) {
-        setCurrentUser(sbUser);
-        setIsAuthenticated(true);
-        try {
-          localStorage.setItem('jk_auth_user', JSON.stringify(sbUser));
-        } catch (e) {}
-      }
-    });
-
-    // Listen to Supabase auth events
-    const unsubscribe = onSupabaseAuthStateChange((event, sbUser) => {
-      if (event === 'SIGNED_IN' && sbUser) {
-        setCurrentUser(sbUser);
-        setIsAuthenticated(true);
-        try {
-          localStorage.setItem('jk_auth_user', JSON.stringify(sbUser));
-        } catch (e) {}
-      } else if (event === 'SIGNED_OUT') {
-        const stored = localStorage.getItem('jk_auth_user');
-        if (stored) {
-          try {
-            const parsed = JSON.parse(stored);
-            if (parsed.isSupabase) {
-              setIsAuthenticated(false);
-              localStorage.removeItem('jk_auth_user');
-            }
-          } catch (e) {}
-        }
-      }
-    });
-
-    return () => {
-      unsubscribe();
-    };
-  }, []);
-
-  // Offline Sync Trigger
-  const triggerSync = useCallback(async () => {
-    if (isSyncing) return;
-    setIsSyncing(true);
-    try {
-      const res = await syncOfflineQueue(api);
-      if (res && res.syncedCount > 0) {
-        setSyncBanner(`✓ Successfully synchronized ${res.syncedCount} offline transaction${res.syncedCount > 1 ? 's' : ''}!`);
-        setTimeout(() => setSyncBanner(null), 6000);
-        await loadData();
-        await refreshAnalytics();
-      }
-    } catch (err) {
-      console.warn('Auto-sync error:', err);
-    } finally {
-      setIsSyncing(false);
-    }
-  }, [isSyncing]);
-
-  // Subscribe to network & offline queue events
-  useEffect(() => {
-    const unsubNet = subscribeNetworkStatus((online) => {
-      setIsOnline(online);
-      if (online) {
-        triggerSync();
-      }
-    });
-
-    const unsubQueue = subscribeQueue((q) => {
-      setOfflineQueue(q);
-    });
-
-    const handleSyncCompleted = (e) => {
-      const { syncedCount } = e.detail || {};
-      if (syncedCount > 0) {
-        setSyncBanner(`✓ Synced ${syncedCount} offline transaction${syncedCount > 1 ? 's' : ''} to central server!`);
-        setTimeout(() => setSyncBanner(null), 6000);
-        loadData();
-        refreshAnalytics();
-      }
-    };
-
-    window.addEventListener('jk_sync_completed', handleSyncCompleted);
-
-    // Initial check & periodic heartbeat
-    checkServerConnection();
-    const interval = setInterval(() => {
-      checkServerConnection().then(online => {
-        if (online && offlineQueue.length > 0 && !isSyncing) {
-          triggerSync();
-        }
-      });
-    }, 25000);
-
-    return () => {
-      unsubNet();
-      unsubQueue();
-      window.removeEventListener('jk_sync_completed', handleSyncCompleted);
-      clearInterval(interval);
-    };
-  }, [offlineQueue.length, isSyncing, triggerSync]);
-
-  useEffect(() => {
-    if (!loading) {
-      refreshAnalytics();
-    }
-  }, [loading, currentShopId, activeTab]);
-
-  // Role-based protection: non-admin employees are strictly restricted from administrative modules
-  useEffect(() => {
-    if (currentUser?.role !== 'admin') {
-      const restrictedTabs = ['inventory', 'procurement', 'expenses', 'analytics', 'settings'];
-      if (restrictedTabs.includes(activeTab)) {
-        setActiveTab('pos');
-      }
-      // Employees are locked to their assigned branch
-      if (currentShopId === 'all' && currentUser?.assignedShopId && currentUser.assignedShopId !== 'all') {
-        setCurrentShopId(currentUser.assignedShopId);
-      }
-    }
-  }, [currentUser, activeTab, currentShopId]);
-
-  // Auth Handlers
-  const handleLogin = (user) => {
+  const handleLogin = user => {
     setCurrentUser(user);
-    setIsAuthenticated(true);
-    try {
-      localStorage.setItem('jk_auth_user', JSON.stringify(user));
-    } catch (e) {
-      console.warn('Failed saving auth session:', e);
-    }
-    if (user.role !== 'admin') {
-      setActiveTab('pos');
-      if (user.assignedShopId && user.assignedShopId !== 'all') {
-        setCurrentShopId(user.assignedShopId);
+    setCurrentShopId(user.role==='admin' ? 'shop-main' : user.assignedShopId);
+    setActiveTab(user.role==='admin' ? 'dashboard' : 'pos');
+    loadData(user);
+  };
+  const handleLogout = async () => {
+    await supabaseSignOut();
+    window.location.reload();
+  };
+  useEffect(()=>{
+    let active=true;
+    async function restore() {
+      try {
+        const client=getSupabase();
+        const {data}=await client.auth.getSession();
+        if(data.session) {
+          const user=await api.me();
+          if(active) handleLogin(user);
+        } else if(active) setLoading(false);
+      } catch(error) {
+        if(active) { setLoading(false); setLoadError(error.message); }
       }
     }
-  };
-
-  const handleLogout = async () => {
-    setIsAuthenticated(false);
-    try {
-      localStorage.removeItem('jk_auth_user');
-    } catch (e) {
-      console.warn('Failed removing auth session:', e);
-    }
-    await supabaseSignOut().catch(() => {});
-    setActiveTab('pos');
-  };
+    restore();
+    const subscription=import.meta.env.VITE_SUPABASE_ANON_KEY && import.meta.env.VITE_SUPABASE_URL && getSupabase().auth.onAuthStateChange((event,session)=>{
+      if (event==='SIGNED_OUT') setCurrentUser(null);
+      if (event==='SIGNED_IN' && session?.user) {
+        setCurrentUser(previous => previous && previous.id!==session.user.id ? null : previous);
+      }
+    });
+    const unsubscribe=subscribeNetworkStatus(setIsOnline);
+    const timer=setInterval(checkServerConnection,30000);
+    return ()=>{active=false;if(subscription) subscription.data.subscription.unsubscribe();unsubscribe();clearInterval(timer);};
+  },[]);
+  useEffect(()=>{
+    if (!loading && currentUser?.role==='admin') refreshAnalytics();
+  },[loading,currentUser?.id,currentShopId,activeTab]);
+  const triggerSync=()=>loadData(currentUser);
 
   const currentShop = shops.find(s => s.id === currentShopId) || shops[0] || { id: 'shop-main', name: 'Main Hardware Hub' };
 
@@ -366,9 +190,9 @@ export default function App() {
     setProducts(updatedProds);
     setCustomers(updatedCusts);
     setSales(updatedSales);
-    setLocalCache('products', updatedProds);
-    setLocalCache('customers', updatedCusts);
-    setLocalCache('sales', updatedSales);
+
+
+
     setPrintDoc({
       isOpen: true,
       type: 'receipt',
@@ -386,7 +210,7 @@ export default function App() {
     }
     const updated = await api.getProducts();
     setProducts(updated);
-    setLocalCache('products', updated);
+
     refreshAnalytics();
   };
 
@@ -395,7 +219,7 @@ export default function App() {
     await api.deleteProduct(targetId);
     setProducts(prev => {
       const filtered = prev.filter(p => String(p.id) !== targetId);
-      setLocalCache('products', filtered);
+
       return filtered;
     });
     refreshAnalytics();
@@ -405,7 +229,7 @@ export default function App() {
     await api.adjustStock(id, payload);
     const updated = await api.getProducts();
     setProducts(updated);
-    setLocalCache('products', updated);
+
     refreshAnalytics();
   };
 
@@ -413,11 +237,11 @@ export default function App() {
     if (custData.id) {
       await api.updateCustomer(custData.id, custData);
     } else {
-      await api.createCustomer(custData);
+      await api.createCustomer({...custData,shopId:currentShop.id});
     }
     const updated = await api.getCustomers();
     setCustomers(updated);
-    setLocalCache('customers', updated);
+
   };
 
   const handlePayDebt = async (customerId, payload) => {
@@ -428,8 +252,8 @@ export default function App() {
     ]);
     setCustomers(updatedCusts);
     setSales(updatedSales);
-    setLocalCache('customers', updatedCusts);
-    setLocalCache('sales', updatedSales);
+
+
     if (res.receipt) {
       setPrintDoc({
         isOpen: true,
@@ -445,7 +269,7 @@ export default function App() {
     const newP = await api.createProforma(payload);
     const updated = await api.getProformas();
     setProformas(updated);
-    setLocalCache('proformas', updated);
+
     setPrintDoc({
       isOpen: true,
       type: 'proforma',
@@ -458,7 +282,7 @@ export default function App() {
     const updated = await api.updateProforma(id, payload);
     setProformas(prev => {
       const list = prev.map(p => p.id === id ? updated : p);
-      setLocalCache('proformas', list);
+
       return list;
     });
     return updated;
@@ -468,13 +292,15 @@ export default function App() {
     await api.deleteProforma(id);
     setProformas(prev => {
       const list = prev.filter(p => p.id !== id);
-      setLocalCache('proformas', list);
+
       return list;
     });
   };
 
   const handleConvertToSale = async (proforma) => {
     const salePayload = {
+      id: 'INV-' + proforma.id,
+      proformaId: proforma.id,
       shopId: proforma.shopId || currentShop.id,
       shopName: proforma.shopName || currentShop.name,
       cashierId: currentUser.id,
@@ -495,10 +321,7 @@ export default function App() {
     };
 
     const newSale = await api.createSale(salePayload);
-    await api.updateProforma(proforma.id, {
-      status: 'converted',
-      convertedSaleId: newSale.id
-    });
+
 
     const [updatedProds, updatedCusts, updatedSales, updatedProformas] = await Promise.all([
       api.getProducts(),
@@ -510,10 +333,10 @@ export default function App() {
     setCustomers(updatedCusts);
     setSales(updatedSales);
     setProformas(updatedProformas);
-    setLocalCache('products', updatedProds);
-    setLocalCache('customers', updatedCusts);
-    setLocalCache('sales', updatedSales);
-    setLocalCache('proformas', updatedProformas);
+
+
+
+
     refreshAnalytics();
 
     setPrintDoc({
@@ -554,7 +377,7 @@ export default function App() {
     const newP = await api.createProforma(payload);
     const updated = await api.getProformas();
     setProformas(updated);
-    setLocalCache('proformas', updated);
+
     setPrintDoc({
       isOpen: true,
       type: 'proforma',
@@ -567,7 +390,7 @@ export default function App() {
     const newD = await api.createDeliveryNote(payload);
     const updated = await api.getDeliveryNotes();
     setDeliveryNotes(updated);
-    setLocalCache('deliveryNotes', updated);
+
     setPrintDoc({
       isOpen: true,
       type: 'delivery',
@@ -580,7 +403,7 @@ export default function App() {
     const updated = await api.updateDeliveryNote(id, payload);
     setDeliveryNotes(prev => {
       const list = prev.map(d => d.id === id ? updated : d);
-      setLocalCache('deliveryNotes', list);
+
       return list;
     });
     return updated;
@@ -590,7 +413,7 @@ export default function App() {
     await api.deleteDeliveryNote(id);
     setDeliveryNotes(prev => {
       const list = prev.filter(d => d.id !== id);
-      setLocalCache('deliveryNotes', list);
+
       return list;
     });
   };
@@ -636,17 +459,6 @@ export default function App() {
     setPurchases(updatedPOs);
     setProducts(updatedProds);
     setSuppliers(updatedSups);
-    refreshAnalytics();
-  };
-
-  const handleReceivePurchase = async (id) => {
-    await api.receivePurchase(id);
-    const [updatedPOs, updatedProds] = await Promise.all([
-      api.getPurchases(),
-      api.getProducts()
-    ]);
-    setPurchases(updatedPOs);
-    setProducts(updatedProds);
     refreshAnalytics();
   };
 
@@ -698,6 +510,7 @@ export default function App() {
   const proformasCount = proformas.filter(p => p.status === 'issued').length;
   const deliveriesCount = deliveryNotes.filter(d => d.status === 'dispatched').length;
 
+  if (loadError && currentUser) return <main className="p-8"><p role="alert">{loadError}</p><button onClick={triggerSync}>Retry</button> <button onClick={handleLogout}>Sign out</button></main>;
   if (loading) {
     return (
       <div className="h-screen w-screen bg-slate-950 flex flex-col items-center justify-center text-white space-y-4">
@@ -771,7 +584,7 @@ export default function App() {
           <div className="flex items-center space-x-2">
             <WifiOff className="w-4 h-4 text-amber-200 animate-pulse shrink-0" />
             <span className="leading-tight">
-              <strong>Offline Mode Active:</strong> You can continue selling, creating quotations, registering customers, and printing receipts. All data is safely stored locally and will automatically synchronize when connection is restored.
+              Offline. Reconnect before saving transactions.
             </span>
           </div>
           {offlineQueue.length > 0 && (
@@ -802,7 +615,7 @@ export default function App() {
         )}
 
         {activeTab === 'pos' && (
-          <PosTerminal
+          <PosTerminal key={currentShopId}
             products={products}
             categories={categories}
             currentShopId={currentShopId}
@@ -892,7 +705,6 @@ export default function App() {
             settings={settings}
             onCreateSupplier={handleCreateSupplier}
             onCreatePurchase={handleCreatePurchase}
-            onReceivePurchase={handleReceivePurchase}
           />
         )}
 
@@ -930,7 +742,7 @@ export default function App() {
               const created = await api.createUser(userData);
               setUsers(prev => {
                 const updated = [...prev, created];
-                setLocalCache('users', updated);
+
                 return updated;
               });
               return created;
@@ -939,16 +751,12 @@ export default function App() {
               await api.deleteUser(userId);
               setUsers(prev => {
                 const updated = prev.filter(u => String(u.id) !== String(userId));
-                setLocalCache('users', updated);
+
                 return updated;
               });
             }}
             onSaveSettings={handleSaveSettings}
             onCreateShop={handleCreateShop}
-            onClearTransactions={api.clearTransactions}
-            onResetClean={api.resetClean}
-            onImportBackup={api.importBackup}
-            exportUrl={api.exportBackupUrl}
           />
         )}
       </main>

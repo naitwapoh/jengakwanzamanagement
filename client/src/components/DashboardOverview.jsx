@@ -31,10 +31,12 @@ export default function DashboardOverview({
   const isOwner = currentUser?.role === 'admin';
   const currency = settings?.currencySymbol || 'Tsh';
 
-  const totalRevenue = sales.reduce((sum, s) => sum + Number(s.grandTotal || 0), 0);
-  const cashCollected = sales.reduce((sum, s) => sum + Number(s.amountPaid !== undefined ? s.amountPaid : s.grandTotal || 0), 0);
-  const totalExpenses = expenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
-  const totalDebt = customers.reduce((sum, c) => sum + Number(c.currentDebt || 0), 0);
+  const inBranch = row => currentShopId==='all' || row.shopId===currentShopId;
+  const branchSales=sales.filter(inBranch);
+  const totalRevenue = branchSales.filter(s=>!s.paymentDetails?.isDebtRepayment).reduce((sum, s) => sum + Number(s.grandTotal || 0), 0);
+  const cashCollected = branchSales.filter(s=>s.paymentMethod!=="credit").reduce((sum, s) => sum + Number(s.amountPaid !== undefined ? s.amountPaid : s.grandTotal || 0), 0);
+  const totalExpenses = expenses.filter(inBranch).reduce((sum, e) => sum + Number(e.amount || 0), 0);
+  const totalDebt = customers.filter(inBranch).reduce((sum, c) => sum + Number(c.currentDebt || 0), 0);
 
   const inventoryCapital = products.reduce((sum, p) => {
     const total = Object.values(p.stock || {}).reduce((a, b) => a + Number(b), 0);

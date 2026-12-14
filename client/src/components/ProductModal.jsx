@@ -11,7 +11,12 @@ import {
   Link as LinkIcon 
 } from 'lucide-react';
 
-export default function ProductModal({
+export default function ProductModal(props) {
+  if (!props.isOpen) return null;
+  return <ProductModalContent {...props} />;
+}
+
+function ProductModalContent({
   isOpen,
   onClose,
   product,
@@ -20,7 +25,6 @@ export default function ProductModal({
   onSave,
   settings
 }) {
-  if (!isOpen) return null;
 
   const isEditing = Boolean(product);
   const [imageMode, setImageMode] = useState('upload'); // 'upload' | 'url'
@@ -234,20 +238,15 @@ export default function ProductModal({
               <label className="block text-xs font-bold text-slate-700 mb-1 uppercase tracking-wider">
                 Category:
               </label>
-              <input
-                type="text"
-                required
-                list="product-category-suggestions"
+              <select
                 value={formData.category}
                 onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                placeholder="Type or select category..."
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500"
-              />
-              <datalist id="product-category-suggestions">
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold"
+              >
                 {categories.map(c => (
-                  <option key={c.id} value={c.name} />
+                  <option key={c.id} value={c.name}>{c.name}</option>
                 ))}
-              </datalist>
+              </select>
             </div>
           </div>
 

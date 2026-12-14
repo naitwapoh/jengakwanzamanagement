@@ -1,0 +1,66 @@
+const assert=require('node:assert/strict');
+const http=require('node:http');
+const seed={shops:[{id:'shop-main',name:'Main'}]};
+const profiles=[{id:'owner',name:'Owner',role:'admin',username:'owner'}];
+let revision=0;
+const fake=http.createServer(async(req,res)=>{
+ const url=new URL(req.url,'http://localhost');
+ const path=url.pathname;
+ let raw='';for await(const chunk of req)raw+=chunk;
+ const body=raw?JSON.parse(raw):{};
+ function send(data){res.setHeader('Content-Type','application/json');res.end(JSON.stringify(data))}
+ if(path==='/auth/v1/user')return send({id:req.headers.authorization.slice(7)});
+ if(path==='/auth/v1/admin/users')return send({id:'worker'});
+ if(path==='/rest/v1/profiles' && req.method==='POST'){profiles.push(body);return send(null)}
+ if(path==='/rest/v1/rpc/store_read')return send({revision,...Object.fromEntries(body.names.map(k=>[k,seed[k]||[]]))});
+ if(path==='/rest/v1/rpc/store_write'){
+  if(body.expected!==revision)return send(false);
+  for(const [key,{removed,saved}] of Object.entries(body.changes)){
+   seed[key]=[...saved,...(seed[key]||[]).filter(row=>!removed.includes(row.id)&&!saved.some(x=>x.id===row.id))];
+  }
+  revision++;return send(true);
+ }
+ let rows=path.endsWith('profiles')?profiles:seed[path.split('/').at(-1)]||[];
+ if(url.searchParams.has('id'))rows=rows.filter(r=>r.id===url.searchParams.get('id').slice(3));
+ send(rows);
+});
+fake.listen(0,'127.0.0.1',async()=>{
+ process.env.SUPABASE_URL='http://127.0.0.1:'+fake.address().port;
+ process.env.SUPABASE_SECRET_KEY='test-only';
+ const app=require('../server');
+ const server=app.listen(0,'127.0.0.1',async()=>{
+ const call=async(path,data,user='owner',method=data?'POST':'GET',expected=null)=>{
+  const r=await fetch('http://127.0.0.1:'+server.address().port+'/api/'+path,{method,headers:{authorization:'Bearer '+user,'content-type':'application/json'},body:data?JSON.stringify(data):undefined});
+  const result=await r.text();
+  if(expected)assert.equal(r.status,expected,path+result);else assert.ok(r.ok,path+' '+r.status+' '+result);
+  return r.ok?JSON.parse(result):null;
+ };
+ try{
+  for(const endpoint of ['health','me','shops','products','customers','users','proformas','delivery-notes','settings','analytics/summary','sales','expenses','transfers','suppliers','purchases','categories'])await call(endpoint);
+  const branch=await call('shops',{name:'Second'});
+  const worker=await call('users',{name:'Cashier',username:'teststaff',password:'test-only',role:'cashier',assignedShopId:branch.id});
+  assert.equal(worker.assignedShopId,branch.id);
+  assert.equal((await call('shops',null,'worker')).length,1);
+  await call('settings',{taxRate:0},'worker','POST',403);
+  await call('sales',{shopId:'shop-main'},'worker','POST',403);
+  await call('settings',{taxRate:18});
+  const product=await call('products',{name:'Test',stock:{[branch.id]:2,'shop-main':6},retailPrice:55});
+  const customer=await call('customers',{name:'Customer'},'worker');
+  const sale={id:'sale-test',items:[{productId:product.id,quantity:2,unitPrice:55,total:100,discount:10}],subtotal:110,discountTotal:10,taxRate:18,taxAmount:18,grandTotal:118,paymentMethod:'credit',customerId:customer.id};
+  await call('sales',{...sale,taxAmount:1},'worker','POST',400);
+  await Promise.all([call('sales',sale,'worker'),call('sales',sale,'worker')]);
+  assert.equal(seed.sales.length,1);assert.equal(seed.customers[0].currentDebt,118);
+  assert.equal(seed.products[0].stock[branch.id],0);
+  await call('sales',{...sale,id:'another'},'worker','POST',409);
+  await call('customers/'+customer.id+'/pay-debt',{amount:18,id:'repay'},'worker');
+  assert.equal(seed.customers[0].currentDebt,100);
+  const tr=await call('transfers',{fromShopId:'shop-main',toShopId:branch.id,items:[{productId:product.id,quantity:3}]});
+  for(const status of ['received','received','cancelled'])await call('transfers/'+tr.id+'/status',{status},'owner','PUT');
+  assert.equal(seed.products[0].stock[branch.id],3);
+  assert.equal(seed.products[0].stock['shop-main'],3);
+  assert.equal((await call('analytics/summary')).totalRevenue,118);
+  console.log('PASS: API reads, staff creation, role and branch restrictions, VAT, duplicate checkout, stock, debt payment, transfer and reporting');
+ }catch(e){console.error(e.message);process.exitCode=1}finally{server.close();fake.close()}
+ });
+});
+

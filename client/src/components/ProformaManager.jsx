@@ -70,7 +70,7 @@ export default function ProformaManager({
   // Calculate totals for new proforma
   const subtotal = proformaItems.reduce((acc, item) => acc + (Number(item.total) || 0), 0);
   const discountTotal = proformaItems.reduce((acc, item) => acc + (Number(item.discount || 0) * Number(item.quantity || 1)), 0);
-  const taxRate = applyTax ? (settings?.taxRate || 18) : 0;
+  const taxRate = applyTax ? (settings?.taxRate ?? 18) : 0;
   const taxAmount = applyTax ? Math.round(subtotal * (taxRate / 100)) : 0;
   const grandTotal = subtotal + taxAmount;
 
@@ -613,7 +613,7 @@ export default function ProformaManager({
                       className="rounded text-amber-500 focus:ring-amber-400"
                     />
                     <label htmlFor="applyTaxToggle" className="text-xs text-slate-700 font-medium cursor-pointer">
-                      Include VAT ({settings?.taxRate || 18}%) in this quotation
+                      Include VAT ({settings?.taxRate ?? 18}%) in this quotation
                     </label>
                   </div>
                 </div>
