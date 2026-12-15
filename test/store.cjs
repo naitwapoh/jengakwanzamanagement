@@ -13,6 +13,12 @@ const fake=http.createServer(async(req,res)=>{
  function send(data){res.setHeader('Content-Type','application/json');res.end(JSON.stringify(data))}
  if(path==='/auth/v1/user')return send({id:req.headers.authorization.slice(7)});
  if(path==='/auth/v1/admin/users/'+ownerId)return send({id:ownerId,email:'owner@example.test'});
+ if(req.method==='DELETE' && path.startsWith('/auth/v1/admin/users/')){
+   const id=path.split('/').pop();
+   const index=profiles.findIndex(p=>p.id===id);
+   if(index>=0)profiles.splice(index,1);
+   return send({id});
+ }
  if(path==='/auth/v1/admin/users'){
    workerLogin=body;
    return send({id:'worker'});
@@ -35,7 +41,7 @@ const fake=http.createServer(async(req,res)=>{
  if(path==='/rest/v1/worker_shifts'){
    const shifts=seed.worker_shifts ||= [];
    if(req.method==='POST'){shifts.push({...body,id:'shift1',ended_at:null});return send(null)}
-   const rows=shifts.filter(r=>['worker_id','id'].every(k=>!url.searchParams.has(k)||r[k]===url.searchParams.get(k).slice(3)));
+   const rows=shifts.filter(r=>['worker_id','id','shop_id'].every(k=>!url.searchParams.has(k)||r[k]===url.searchParams.get(k).slice(3)));
    if(req.method==='PATCH'){const open=rows.filter(r=>!r.ended_at);open.forEach(r=>Object.assign(r,body));return send(open)}
    return send(rows);
  }
@@ -120,7 +126,7 @@ fake.listen(0,'127.0.0.1',async()=>{
   const timed=(createdAt,shopId='shop-main')=>({createdAt,shopId,grandTotal:118,taxAmount:18,paymentMethod:'cash',items:[{name:'Test',costPrice:50,quantity:1,total:100}]});
   seed.sales=['2023-12-31T20:59:59Z','2023-12-31T21:00:00Z','2024-02-28T21:00:00Z','2024-02-29T20:59:59Z','2024-02-29T21:00:00Z','2024-12-29T21:00:00Z','2024-12-31T21:00:00Z','2025-01-05T21:00:00Z'].map(t=>timed(t));
   seed.sales.push(timed('2024-02-29T10:00:00Z',branch.id));
-  seed.expenses=['2024-02-01','2024-02-29','2024-03-01'].map(date=>({date,amount:10,shopId:'shop-main'}));
+  seed.expenses=['2024-02-01','2024-02-29','2024-03-01'].map(date=>({id:'expense-'+date,date,amount:10,shopId:'shop-main'}));
   for(const [period,date,count,expenses] of [
     ['daily','2024-02-29',2,10],['monthly','2024-02-01',2,20],
     ['weekly','2025-01-01',2,0],['yearly','2024-04-30',5,30],['daily','2024-04-01',0,0]
@@ -136,7 +142,46 @@ fake.listen(0,'127.0.0.1',async()=>{
   }
   await call('analytics/summary?period=weekly&date=2025-02-29',null,ownerId,'GET',400);
   await call('analytics/summary?period=bad',null,ownerId,'GET',400);
-  console.log('PASS: admin and worker sign-in, daily, weekly, monthly, yearly reports, shifts, bootstrap, API reads, staff creation, role and branch restrictions, VAT, duplicate checkout, stock, debt payment, transfer and reporting');
+  const manager=require('node:crypto').randomUUID();
+  profiles.push({id:manager,role:'manager',shop_id:branch.id,name:'Supervisor',username:'manager'});
+  await call('analytics/summary',null,'worker','GET',403);
+  await call('expenses',{amount:2,shopId:'shop-main'},manager,'POST',403);
+  await call('categories',{name:'Test'},manager,'POST',403);
+  const expense=await call('expenses',{amount:5,shopId:branch.id},manager);
+  assert.equal(expense.approvedBy,'Supervisor');
+  assert.equal((await call('bootstrap',null,manager)).expenses.length,1);
+  const branchReport=await call('analytics/summary?shopId=all',null,manager);
+  assert.equal(branchReport.totalExpenses,5);
+  assert.equal(branchReport.totalPayables,null);
+  assert.ok(branchReport.register.every(s=>s.shopId===branch.id));
+  seed.worker_shifts.push({worker_id:'other',shop_id:'shop-main'});
+  assert.equal((await call('shifts?team=1',null,manager)).rows.length,1);
+  await call('expenses/'+expense.id,null,manager,'DELETE',403);
+  await call('expenses/'+expense.id,null,ownerId,'DELETE',200);
+  const category=await call('categories',{name:'  PVC   Pipes '});
+  assert.equal(category.name,'PVC Pipes');
+  await call('categories',{name:'pvc pipes'},ownerId,'POST',409);
+  const item=await call('products',{name:'Pipe',category:category.name,stock:{'shop-main':5}});
+  await call('categories/'+category.id,null,ownerId,'DELETE',409);
+  const changed=await call('products/'+item.id,{...item,name:'Long Pipe',originalStock:{'shop-main':3},stock:{'shop-main':3}},ownerId,'PUT');
+  assert.equal(changed.stock['shop-main'],5);
+  assert.equal(changed.name,'Long Pipe');
+  await call('products/'+item.id,null,ownerId,'DELETE');
+  await call('products/'+item.id,null,ownerId,'DELETE',404);
+  await call('categories/'+category.id,null,ownerId,'DELETE');
+  assert.ok(!(await call('bootstrap')).products.some(p=>p.id===item.id));
+  for(const [key,route] of [['delivery_notes','delivery-notes'],['proformas','proformas']]){
+    seed[key]=[{id:'foreign',shopId:'shop-main'},{id:'mine',shopId:branch.id}];
+    await call(route+'/foreign',null,'worker','DELETE',404);
+    await call(route+'/mine',null,'worker','DELETE');
+    assert.deepEqual(seed[key].map(r=>r.id),['foreign']);
+    await call(route+'/foreign',null,ownerId,'DELETE');
+    assert.equal(seed[key].length,0);
+  }
+  await call('users/'+ownerId,null,ownerId,'DELETE',403);
+  await call('users/'+manager,null,ownerId,'DELETE');
+  assert.ok(!profiles.some(p=>p.id===manager));
+  console.log('PASS: categories, edit, deletes, manager isolation, admin and worker sign-in, daily, weekly, monthly, yearly reports, shifts, bootstrap, API reads, staff creation, role and branch restrictions, VAT, duplicate checkout, stock, debt payment, transfer and reporting');
  }catch(e){console.error(e.message);process.exitCode=1}finally{server.close();fake.close()}
  });
 });

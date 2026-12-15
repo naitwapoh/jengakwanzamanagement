@@ -66,7 +66,7 @@ export default function SettingsManager({
   const handleCreateBranch = async (e) => {
     e.preventDefault();
     if (!newShop.name.trim()) return;
-    await onCreateShop(newShop);
+    try{await onCreateShop(newShop);}catch(e){alert(e.message);return;}
     setIsNewShopOpen(false);
     setNewShop({ name: '', type: 'hardware', location: '', phone: '', email: '', isMain: false });
   };
@@ -107,10 +107,10 @@ export default function SettingsManager({
           </div>
           <div>
             <h2 className="text-xl font-black text-slate-900 tracking-tight flex items-center space-x-2">
-              <span>Store Configuration, Multi-Shop & Backups</span>
+              <span>Store configuration and branches</span>
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Configure business identity, branches, thermal receipt formats, taxes, and system backups.
+              Configure business identity, branches, thermal receipt formats and taxes.
             </p>
           </div>
         </div>

@@ -1,3 +1,4 @@
+import CategoryEntry from './CategoryEntry';
 import React, { useState, useEffect } from 'react';
 import { 
   X, 
@@ -21,11 +22,15 @@ function ProductModalContent({
   onClose,
   product,
   categories,
+  onCreateCategory,
   shops,
   onSave,
   settings
 }) {
 
+  const [initialCategory]=useState(()=>categories[0]?.name || 'General Hardware');
+  const [saving,setSaving]=useState(false);
+  const [error,setError]=useState('');
   const isEditing = Boolean(product);
   const [imageMode, setImageMode] = useState('upload'); // 'upload' | 'url'
 
@@ -33,7 +38,7 @@ function ProductModalContent({
     name: '',
     sku: '',
     barcode: '',
-    category: categories[0]?.name || 'Cement & Aggregates',
+    category: initialCategory,
     brand: '',
     unit: 'Bag',
     costPrice: '',
@@ -51,7 +56,7 @@ function ProductModalContent({
         name: product.name || '',
         sku: product.sku || '',
         barcode: product.barcode || '',
-        category: product.category || categories[0]?.name || 'General',
+        category: product.category || initialCategory,
         brand: product.brand || '',
         unit: product.unit || 'Pcs',
         costPrice: product.costPrice || '',
@@ -73,7 +78,7 @@ function ProductModalContent({
         name: '',
         sku: randomSku,
         barcode: randomBarcode,
-        category: categories[0]?.name || 'Cement & Aggregates',
+        category: initialCategory,
         brand: '',
         unit: 'Bag',
         costPrice: '',
@@ -85,7 +90,7 @@ function ProductModalContent({
         stock: initialStock
       });
     }
-  }, [product, isOpen, categories, shops]);
+  }, [product, isOpen, shops, initialCategory]);
 
   const generateBarcode = () => {
     setFormData(prev => ({
@@ -147,11 +152,16 @@ function ProductModalContent({
     reader.readAsDataURL(file);
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.name.trim()) return;
 
-    onSave({
+    if(saving)return;
+    setSaving(true);
+    setError('');
+    try {
+    await onSave({
+      ...(product ? {id:product.id,originalStock:product.stock || {}} : {}),
       ...formData,
       costPrice: Number(formData.costPrice) || 0,
       retailPrice: Number(formData.retailPrice) || 0,
@@ -159,6 +169,7 @@ function ProductModalContent({
       minStockAlert: Number(formData.minStockAlert) || 10
     });
     onClose();
+    } catch(e){setError(e.message)} finally {setSaving(false)}
   };
 
   return (
@@ -243,6 +254,7 @@ function ProductModalContent({
                 onChange={(e) => setFormData({ ...formData, category: e.target.value })}
                 className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold"
               >
+                {!categories.some(c=>c.name===formData.category) && <option value={formData.category}>{formData.category}</option>}
                 {categories.map(c => (
                   <option key={c.id} value={c.name}>{c.name}</option>
                 ))}
@@ -250,6 +262,7 @@ function ProductModalContent({
             </div>
           </div>
 
+          <CategoryEntry onCreate={onCreateCategory} onAdded={c=>setFormData(prev=>({...prev,category:c.name}))}/>
           {/* Brand, Unit & Min Reorder Alert */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div>
@@ -480,7 +493,7 @@ function ProductModalContent({
             />
           </div>
 
-          {/* Submit */}
+          {error && <p role="alert" className="text-red-700 text-sm">{error}</p>}
           <div className="flex items-center justify-end space-x-3 pt-3 border-t border-slate-200">
             <button
               type="button"
@@ -490,7 +503,7 @@ function ProductModalContent({
               Cancel
             </button>
             <button
-              type="submit"
+              type="submit" disabled={saving}
               className="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center space-x-2 shadow-md shadow-amber-500/20 transition"
             >
               <Save className="w-4 h-4" />

@@ -1,3 +1,4 @@
+import DeleteButton from './DeleteButton';
 import React, { useState } from 'react';
 import { 
   Truck, 
@@ -353,18 +354,7 @@ export default function DeliveryManager({
                             </button>
                           )}
 
-                          {/* Delete */}
-                          <button
-                            onClick={() => {
-                              if (confirm(`Delete delivery note ${note.deliveryNumber}?`)) {
-                                onDeleteDeliveryNote(note.id);
-                              }
-                            }}
-                            className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition"
-                            title="Delete delivery note"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          <DeleteButton label={'delivery note '+note.deliveryNumber} onDelete={()=>onDeleteDeliveryNote(note.id)}/>
                         </div>
                       </td>
                     </tr>

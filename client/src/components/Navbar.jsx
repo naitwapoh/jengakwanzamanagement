@@ -73,7 +73,9 @@ export default function Navbar({
   ];
 
   // Restrict items if logged in as employee / cashier
-  const navItems = isOwner ? allNavItems : allNavItems.filter(item => !item.ownerOnly);
+  const manager=currentUser?.role==='manager';
+  const navItems=allNavItems.filter(item=>isOwner || !item.ownerOnly || (manager && ['expenses','analytics'].includes(item.id)));
+  if(manager)navItems.push({id:'team',label:'Branch shifts',icon:Clock});
 
   const SidebarContent = ({ collapsed = false }) => (
     <div className="flex flex-col h-full bg-slate-900 text-white select-none">
@@ -96,7 +98,7 @@ export default function Navbar({
                 Jenga Kwanza
               </div>
               <span className="inline-block text-[9px] font-semibold bg-amber-500/20 text-amber-400 border border-amber-500/30 px-1.5 py-0.2 rounded-full uppercase tracking-wider mt-0.5">
-                {isOwner ? '👑 Owner' : '👷 Staff'}
+                {isOwner ? '👑 Owner' : manager ? 'Manager' : '👷 Staff'}
               </span>
             </div>
           </div>

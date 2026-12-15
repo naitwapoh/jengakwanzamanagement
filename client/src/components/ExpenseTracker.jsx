@@ -1,9 +1,9 @@
+import DeleteButton from './DeleteButton';
 import {todayEAT} from '../todayEAT';
 import React, { useState } from 'react';
 import { 
   Receipt, 
   Plus, 
-  Trash2, 
   DollarSign, 
   Calendar, 
   Tag, 
@@ -181,13 +181,7 @@ export default function ExpenseTracker({
                     {settings.currencySymbol} {Number(exp.amount).toLocaleString()}
                   </td>
                   <td className="py-3 px-4 text-right">
-                    <button
-                      onClick={() => onDeleteExpense(exp.id)}
-                      className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-slate-100 rounded-lg transition"
-                      title="Delete Expense"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    {currentUser.role==='admin' && <DeleteButton label={exp.category+' · '+exp.amount+' · '+exp.date} onDelete={()=>onDeleteExpense(exp.id)}/>}
                   </td>
                 </tr>
               ))

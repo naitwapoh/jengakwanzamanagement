@@ -190,7 +190,7 @@ export default function AnalyticsDashboard({
         </div>
 
         {/* Supplier Payables (What We Owe) */}
-        <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex items-center justify-between">
+        {totalPayables!==null &&         <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex items-center justify-between">
           <div>
             <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider">
               Supplier payables (all branches)
@@ -205,7 +205,7 @@ export default function AnalyticsDashboard({
           <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
             <DollarSign className="w-5 h-5" />
           </div>
-        </div>
+        </div>}
       </div>
 
       {/* Middle Row: Payment Methods Breakdown & Top Selling Products */}

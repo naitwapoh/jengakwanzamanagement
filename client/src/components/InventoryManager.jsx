@@ -1,3 +1,5 @@
+import DeleteButton from './DeleteButton';
+import CategoryEntry from './CategoryEntry';
 import React, { useState, useRef } from 'react';
 import { 
   Package, 
@@ -6,7 +8,6 @@ import {
   Filter, 
   AlertTriangle, 
   Edit3, 
-  Trash2, 
   RefreshCw, 
   Layers, 
   ArrowUpDown,
@@ -30,6 +31,8 @@ export default function InventoryManager({
   settings,
   onSaveProduct,
   onDeleteProduct,
+  onCreateCategory,
+  onDeleteCategory,
   onAdjustStock,
   onBulkImport,
   onClearAll
@@ -77,12 +80,6 @@ export default function InventoryManager({
   const handleCreate = () => {
     setEditingProduct(null);
     setIsProductModalOpen(true);
-  };
-
-  const handleDelete = async (id, name) => {
-    if (confirm(`Are you sure you want to delete "${name}" from inventory?`)) {
-      await onDeleteProduct(id);
-    }
   };
 
   // --- CSV Export ---
@@ -283,6 +280,22 @@ export default function InventoryManager({
           </button>
         </div>
       </div>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-bold text-slate-900">Product categories</h3>
+          <CategoryEntry onCreate={onCreateCategory} />
+        </div>
+        {categories.length>0 && <div className="mt-3 flex max-h-32 flex-wrap gap-2 overflow-y-auto">
+          {categories.map(c=><div key={c.id} className="flex items-center rounded-lg bg-slate-100 pl-3 text-xs font-semibold text-slate-800">
+            {c.name}
+            <DeleteButton label={'category '+c.name} onDelete={async()=>{
+              await onDeleteCategory(c.id);
+              if(selectedCategory===c.name) setSelectedCategory('All');
+            }}/>
+          </div>)}
+        </div>}
+      </section>
 
       {/* When Inventory is completely empty, offer quick-start options */}
       {products.length === 0 && (
@@ -516,13 +529,7 @@ export default function InventoryManager({
                             <Edit3 className="w-4 h-4" />
                           </button>
                           {currentUser?.role === 'admin' && (
-                            <button
-                              onClick={() => handleDelete(product.id, product.name)}
-                              className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-slate-100 rounded-lg transition"
-                              title="Delete Product (Owner Only)"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                            <DeleteButton label={product.name} detail="This removes the product and its stock from all branches. Previous invoices are retained." onDelete={()=>onDeleteProduct(product.id)} />
                           )}
                         </div>
                       </td>
@@ -650,6 +657,7 @@ export default function InventoryManager({
         onClose={() => setIsProductModalOpen(false)}
         product={editingProduct}
         categories={categories}
+        onCreateCategory={onCreateCategory}
         shops={shops}
         settings={settings}
         onSave={onSaveProduct}

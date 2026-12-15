@@ -4,12 +4,14 @@ module.exports = function shifts(app, service, unwrap) {
   app.get('/api/shifts', async (req,res) => {
     const admin=req.actor.role==='admin';
     const date=today();
-    const day=admin && req.query.day || date;
+    const team=req.actor.role==='manager' && req.query.team==='1';
+    const day=(admin || team) && req.query.day || date;
     if (typeof day!=='string' || !/^\d{4}-\d\d-\d\d$/.test(day) ||
         !Number.isFinite(Date.parse(day)) || new Date(day).toISOString().slice(0,10)!==day)
       return res.status(400).json({error:'Invalid date'});
     let query=service.from('worker_shifts').select('*').eq('work_day',day);
-    if (!admin) query=query.eq('worker_id',req.actor.id);
+    if(team) query=query.eq('shop_id',req.actor.assignedShopId);
+    else if (!admin) query=query.eq('worker_id',req.actor.id);
     res.json({day,today:date,rows:await unwrap(query.order('started_at',{ascending:false}))});
   });
 

@@ -1,3 +1,4 @@
+import DeleteButton from './DeleteButton';
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   Search, 
@@ -189,12 +190,6 @@ export default function PosTerminal({
 
   const removeFromCart = (productId) => {
     setCart(prev => prev.filter(item => item.productId !== productId));
-  };
-
-  const clearCart = () => {
-    if (cart.length && confirm('Are you sure you want to clear the active cart?')) {
-      setCart([]);
-    }
   };
 
   // Park Order (Hold sale)
@@ -512,13 +507,7 @@ export default function PosTerminal({
                   <PauseCircle className="w-4 h-4" />
                   <span className="text-[11px]">Hold</span>
                 </button>
-                <button
-                  onClick={clearCart}
-                  className="text-xs text-slate-400 hover:text-red-400 p-1.5 rounded-lg hover:bg-slate-800"
-                  title="Clear Cart"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                <DeleteButton label="active cart" verb="Clear" detail="This clears the current cart without affecting saved sales." onDelete={()=>setCart([])}/>
               </>
             )}
             <button

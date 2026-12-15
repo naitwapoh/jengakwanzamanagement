@@ -5,14 +5,17 @@ export async function cloudRequest(path, method = 'GET', body) {
   if (!data.session) throw new Error('Sign in to continue.');
   const response = await fetch('/api/' + path, {
     method,
-    headers: { Authorization: 'Bearer ' + data.session.access_token, 'Content-Type':'application/json' },
+    headers: { Authorization: 'Bearer ' + data.session.access_token, ...(body===undefined ? {} : {'Content-Type':'application/json'}) },
     body: body === undefined ? undefined : JSON.stringify(body)
   });
   if (!response.ok) {
     const details = await response.json().catch(() => ({}));
     throw new Error(details.error || 'Request failed (' + response.status + ')');
   }
-  return response.json();
+  if(response.status===204) return {success:true};
+  const result=await response.json();
+  if(method==='DELETE' && result.success!==true) throw new Error('Deletion was not confirmed. Refresh and try again.');
+  return result;
 }
 
 export const api = {};

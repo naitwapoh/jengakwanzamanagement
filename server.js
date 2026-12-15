@@ -49,14 +49,24 @@ app.get('/api/categories', withStore((req, res, db) => {
 
 app.post('/api/categories', withStore((req, res, db) => {
   const categories = db.get('categories');
-  const newCat = {
-    id: `cat-${Date.now()}`,
-    name: req.body.name,
-    icon: req.body.icon || 'Folder'
-  };
+  const name=typeof req.body?.name==='string' ? req.body.name.trim().replace(/\s+/g,' ') : '';
+  if(!name || name.length>80 || name.toLowerCase()==='all')
+    return res.status(400).json({error:'Use a category name of 1–80 characters other than All.'});
+  const existing=categories.find(c=>c.name.toLowerCase()===name.toLowerCase());
+  if(existing) return res.status(409).json({error:'This category already exists.'});
+  const newCat={id:'cat-'+randomUUID(),name,icon:'Folder'};
   categories.push(newCat);
   db.set('categories', categories);
   res.status(201).json(newCat);
+}));
+
+app.delete('/api/categories/:id',withStore((req,res,db)=>{
+  const categories=db.get('categories');
+  const category=categories.find(c=>String(c.id)===req.params.id);
+  if(db.get('products').some(p=>p.category?.trim().toLowerCase()===category.name.toLowerCase()))
+    return res.status(409).json({error:'Move all products in this category to another category before deleting it.'});
+  db.set('categories',categories.filter(c=>c!==category));
+  res.json({success:true});
 }));
 
 // --- Products & Inventory ---
@@ -170,9 +180,20 @@ app.put('/api/products/:id', withStore((req, res, db) => {
   const index = products.findIndex(p => p.id === req.params.id);
   if (index === -1) return res.status(404).json({ error: 'Product not found' });
 
+  const {originalStock,...updates}=req.body;
+  if(originalStock && updates.stock){
+    const stock={...products[index].stock};
+    for(const [id,qty] of Object.entries(updates.stock)){
+      if(Number(qty)===Number(originalStock[id]??0))continue;
+      if(Number(stock[id]??0)!==Number(originalStock[id]??0))return res.status(409).json({error:'Stock changed while you were editing. Refresh and try again.'});
+      if(!Number.isFinite(Number(qty)) || Number(qty)<0)return res.status(400).json({error:'Invalid stock quantity.'});
+      stock[id]=Number(qty);
+    }
+    updates.stock=stock;
+  }
   products[index] = {
     ...products[index],
-    ...req.body,
+    ...updates,
     costPrice: Number(req.body.costPrice ?? products[index].costPrice),
     retailPrice: Number(req.body.retailPrice ?? products[index].retailPrice),
     wholesalePrice: Number(req.body.wholesalePrice ?? products[index].wholesalePrice),
@@ -184,20 +205,9 @@ app.put('/api/products/:id', withStore((req, res, db) => {
 }));
 
 app.delete('/api/products/:id', withStore((req, res, db) => {
-  const rawId = req.params.id;
-  const decodedId = decodeURIComponent(rawId);
-  let products = db.get('products');
-  const initialCount = products.length;
-
-  products = products.filter(p => {
-    const pId = String(p.id);
-    return pId !== rawId && pId !== decodedId;
-  });
-
-  db.set('products', products);
-  const deletedCount = initialCount - products.length;
-  console.log(`[DB Engine] Deleted product ${rawId} (removed: ${deletedCount}, remaining: ${products.length})`);
-  res.json({ success: true, count: products.length, deletedCount });
+  const products=db.get('products').filter(p=>String(p.id)!==req.params.id);
+  db.set('products',products);
+  res.json({success:true,count:products.length,deletedCount:1});
 }));
 
 // Stock adjustment
@@ -581,7 +591,7 @@ app.put('/api/proformas/:id', withStore((req, res, db) => {
 }));
 
 app.delete('/api/proformas/:id', withStore((req, res, db) => {
-  const proformas = db.get('proformas').filter(p => p.id !== req.params.id);
+  const proformas = db.get('proformas').filter(p => String(p.id) !== req.params.id);
   db.set('proformas', proformas);
   res.json({ success: true, message: 'Proforma invoice deleted' });
 }));
@@ -684,7 +694,7 @@ app.put('/api/delivery-notes/:id', withStore((req, res, db) => {
 }));
 
 app.delete('/api/delivery-notes/:id', withStore((req, res, db) => {
-  const deliveryNotes = db.get('deliveryNotes').filter(d => d.id !== req.params.id);
+  const deliveryNotes = db.get('deliveryNotes').filter(d => String(d.id) !== req.params.id);
   db.set('deliveryNotes', deliveryNotes);
   res.json({ success: true, message: 'Delivery note deleted' });
 }));
@@ -866,17 +876,20 @@ app.get('/api/expenses', withStore((req, res, db) => {
 
 app.post('/api/expenses', withStore((req, res, db) => {
   const expenses = db.get('expenses');
+  const shop=db.get('shops').find(s=>s.id===req.body.shopId);
+  if(!shop || !(Number(req.body.amount)>0) || !Number.isFinite(Number(req.body.amount)))
+    return res.status(400).json({error:'Choose a valid branch and positive expense amount.'});
   const newExp = {
-    id: `exp-${Date.now()}`,
-    shopId: req.body.shopId,
-    shopName: req.body.shopName || '',
+    id:'exp-'+randomUUID(),
+    shopId:shop.id,
+    shopName:shop.name,
     category: req.body.category || 'General',
     amount: Number(req.body.amount),
     paymentMethod: req.body.paymentMethod || 'cash',
     paidTo: req.body.paidTo || '',
     description: req.body.description || '',
     date: req.body.date || today(),
-    approvedBy: req.body.approvedBy || 'Manager'
+    approvedBy:req.actor.name
   };
 
   expenses.unshift(newExp);
@@ -886,7 +899,7 @@ app.post('/api/expenses', withStore((req, res, db) => {
 
 app.delete('/api/expenses/:id', withStore((req, res, db) => {
   let expenses = db.get('expenses');
-  expenses = expenses.filter(e => e.id !== req.params.id);
+  expenses = expenses.filter(e => String(e.id) !== req.params.id);
   db.set('expenses', expenses);
   res.json({ success: true });
 }));
@@ -923,7 +936,7 @@ app.post('/api/settings', withStore((req, res, db) => {
 
 // --- Financial Analytics Summary ---
 app.get('/api/analytics/summary', withStore((req, res, db) => {
-  const { shopId } = req.query;
+  const shopId=req.actor.role==='manager' ? req.actor.assignedShopId : req.query.shopId;
   const range=reportPeriod(req.query.period,req.query.date);
   if(!range) return res.status(400).json({error:'Invalid report period or date.'});
   const inShop=row=>!shopId || shopId==='all' || row.shopId===shopId;
@@ -1014,7 +1027,7 @@ app.get('/api/analytics/summary', withStore((req, res, db) => {
     lowStockCount,
     outOfStockCount,
     totalReceivables,
-    totalPayables,
+    totalPayables:req.actor.role==='manager' ? null : totalPayables,
     totalOrders: sales.length,
     paymentBreakdown,
     topSelling

@@ -8,13 +8,13 @@ const tables = {
   deliveryNotes:'delivery_notes', settings:'settings'
 };
 const related = {
-  products:['shops','stockAdjustments'], sales:['shops','customers','products','proformas','settings'],
+  categories:['products'], products:['shops','stockAdjustments'], sales:['shops','customers','products','proformas','settings'],
   customers:['sales','shops'], transfers:['products','shops'], purchases:['products','suppliers','shops'],
   analytics:['sales','expenses','products','customers','suppliers'], proformas:['shops'],
   deliveryNotes:['shops','products'], expenses:['shops']
 };
 const adminOnly = new Set(['expenses','transfers','purchases','suppliers','analytics','stockAdjustments']);
-const scoped = new Set(['customers','sales','proformas','deliveryNotes']);
+const scoped = new Set(['expenses','customers','sales','proformas','deliveryNotes']);
 const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const secret = process.env.SUPABASE_SECRET_KEY;
 const service = url && secret ? createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}}) : null;
@@ -68,7 +68,7 @@ function install(app) {
   app.get('/api/bootstrap',async(req,res)=>{
     const actor=req.actor;
     const staff=actor.role!=='admin';
-    const keys=Object.keys(tables).filter(k=>k!=='stockAdjustments' && (!staff || !adminOnly.has(k)));
+    const keys=Object.keys(tables).filter(k=>k!=='stockAdjustments' && (!staff || !adminOnly.has(k) || (actor.role==='manager' && k==='expenses')));
     const [data,users]=await Promise.all([
       unwrap(service.rpc('store_read',{names:keys.map(k=>tables[k])})),
       staff ? [actor] : unwrap(service.from('profiles').select('*').order('name')).then(rows=>rows.map(profile))
@@ -110,7 +110,8 @@ function install(app) {
   });
   app.delete('/api/users/:id',async(req,res)=>{
     const row=await unwrap(service.from('profiles').select('role').eq('id',req.params.id).maybeSingle());
-    if(!row || row.role==='admin') return res.sendStatus(403);
+    if(!row) return res.status(404).json({error:'Worker no longer exists. Refresh the worker list.'});
+    if(row.role==='admin') return res.status(403).json({error:'An administrator cannot be removed here.'});
     await unwrap(service.auth.admin.deleteUser(req.params.id));
     res.json({success:true});
   });
@@ -138,11 +139,16 @@ function withStore(handler) {
     const staff=actor.role!=='admin';
     const key=req.path.split('/')[2].replace('delivery-notes','deliveryNotes');
     const writing=req.method!=='GET' && req.method!=='HEAD';
-    if(staff && (adminOnly.has(key) || (writing && !scoped.has(key)))) return res.sendStatus(403);
+    const manager=actor.role==='manager';
+    const managerAccess=manager && ((key==='analytics' && !writing) ||
+      (key==='expenses' && (!writing || req.method==='POST')));
+    if(staff && !managerAccess && (adminOnly.has(key) || (writing && !scoped.has(key)))) return res.sendStatus(403);
+    if(staff && !actor.assignedShopId) return res.sendStatus(403);
     if (req.method==='PUT' && req.params.id && req.body && Object.hasOwn(req.body,'id') && req.body.id!==req.params.id) return res.sendStatus(400);
     if (writing && req.body && Object.hasOwn(req.body,'id') && (typeof req.body.id!=='string' || !req.body.id.trim())) return res.sendStatus(400);
     const keys=[...new Set([key,...(related[key] || [])])].filter(k=>tables[k]);
-    const names=writing || key==='analytics' ? keys.map(k=>tables[k]) : [tables[key]];
+    const names=req.method==='DELETE' && key!=='categories' ? [tables[key]] :
+      writing || key==='analytics' ? keys.filter(k=>!staff || k!=='suppliers').map(k=>tables[k]) : [tables[key]];
     for(let attempt=0;attempt<4;attempt++) {
       const snapshot=await unwrap(service.rpc('store_read',{names}));
       const data={};
@@ -153,6 +159,9 @@ function withStore(handler) {
         else if(staff && k==='shops') data.shops=rows.filter(r=>r.id===actor.assignedShopId);
         else data[k]=rows;
       }
+      if (manager && key==='analytics') data.suppliers=[];
+      if (req.method==='DELETE' && !data[key].some(row=>String(row.id)===req.params.id))
+        return res.status(404).json({error:'Record not found in this branch. Refresh to see the latest records.'});
       if (writing && req.method==='POST' && req.body?.id && (key==='sales' || req.path.endsWith('/pay-debt'))) {
         const otherBranch=snapshot.sales.some(row=>row.id===req.body.id && staff && row.shopId!==actor.assignedShopId);
         if (otherBranch) return res.sendStatus(409);

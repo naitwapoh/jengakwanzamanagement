@@ -1,5 +1,6 @@
+import DeleteButton from './DeleteButton';
 import {useState} from 'react';
-import {Users, Trash2, UserPlus, KeyRound} from 'lucide-react';
+import {Users, UserPlus, KeyRound} from 'lucide-react';
 
 export default function Workers({shops,users,onCreateUser,onDeleteUser,directory=false}) {
   const [query,setQuery]=useState('');
@@ -50,7 +51,7 @@ export default function Workers({shops,users,onCreateUser,onDeleteUser,directory
               <span>{directory ? 'Workers' : 'Staff & Worker Accounts'}</span>
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Workers sign in on the same website with their username and assigned password. No email is needed. The username admin is reserved.
+              Workers sign in on the same website with their username and assigned password. No email is needed. Managers can also review branch shifts, enter expenses and print branch reports. The username admin is reserved.
             </p>
           </div>
         </div>
@@ -167,18 +168,7 @@ export default function Workers({shops,users,onCreateUser,onDeleteUser,directory
                 </div>
 
                 {!isAdminUser && onDeleteUser && (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      if (confirm(`Remove staff member "${u.name}" (${u.username})? They will no longer be able to log in.`)) {
-                        try { await onDeleteUser(u.id); } catch(error) { setMessage(error.message); }
-                      }
-                    }}
-                    className="px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 font-bold text-xs flex items-center space-x-1 transition cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Remove</span>
-                  </button>
+                  <DeleteButton verb="Remove" label={u.name+' ('+u.username+')'} detail="This worker will lose access to the system." onDelete={()=>onDeleteUser(u.id)}/>
                 )}
               </div>
             );

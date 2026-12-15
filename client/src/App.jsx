@@ -34,6 +34,7 @@ export default function App() {
   const [syncBanner, setSyncBanner] = useState(null);
 
   const [currentUser,setCurrentUser]=useState(null);
+  const canManage=['admin','manager'].includes(currentUser?.role);
   const isAuthenticated=Boolean(currentUser);
   const [loadError,setLoadError]=useState('');
   const [shops, setShops] = useState([]);
@@ -132,7 +133,7 @@ export default function App() {
   const refreshAnalytics = async () => {
     const request=++reportRequest.current;
     try {
-      if (currentUser?.role !== 'admin' || activeTab!=='analytics') return;
+      if (!canManage || activeTab!=='analytics') return;
       const summary = await api.getAnalyticsSummary({ shopId: currentShopId,...reportFilter });
       if(request===reportRequest.current) setAnalytics({...summary,shopId:currentShopId,filter:reportFilter});
     } catch (err) {
@@ -177,7 +178,7 @@ export default function App() {
     return ()=>{active=false;if(subscription) subscription.data.subscription.unsubscribe();unsubscribe();clearInterval(timer);};
   },[]);
   useEffect(()=>{
-    if (!loading && currentUser?.role==='admin' && activeTab==='analytics') {setAnalytics(null);refreshAnalytics();}
+    if (!loading && canManage && activeTab==='analytics') {setAnalytics(null);refreshAnalytics();}
   },[loading,currentUser?.id,currentShopId,activeTab,reportFilter]);
   const triggerSync=()=>loadData(currentUser);
 
@@ -208,13 +209,8 @@ export default function App() {
   };
 
   const handleSaveProduct = async (productData) => {
-    if (productData.id) {
-      await api.updateProduct(productData.id, productData);
-    } else {
-      await api.createProduct(productData);
-    }
-    const updated = await api.getProducts();
-    setProducts(updated);
+    const saved=productData.id ? await api.updateProduct(productData.id, productData) : await api.createProduct(productData);
+    setProducts(prev=>productData.id ? prev.map(p=>p.id===saved.id?saved:p) : [saved,...prev]);
 
     refreshAnalytics();
   };
@@ -695,6 +691,15 @@ export default function App() {
             currentShop={currentShop}
             currentUser={currentUser}
             settings={settings}
+            onCreateCategory={async name=>{
+              const created=await api.createCategory({name});
+              setCategories(prev=>[...prev,created]);
+              return created;
+            }}
+            onDeleteCategory={async id=>{
+              await api.deleteCategory(id);
+              setCategories(prev=>prev.filter(c=>c.id!==id));
+            }}
             onSaveProduct={handleSaveProduct}
             onDeleteProduct={handleDeleteProduct}
             onAdjustStock={handleAdjustStock}
@@ -728,7 +733,7 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'expenses' && currentUser?.role === 'admin' && (
+        {activeTab === 'expenses' && canManage && (
           <ExpenseTracker
             expenses={expenses}
             shops={shops}
@@ -741,7 +746,7 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'analytics' && currentUser?.role === 'admin' && (
+        {activeTab === 'analytics' && canManage && (
           <>
           <ReportPeriod value={reportFilter} onChange={setReportFilter}/>
           <AnalyticsDashboard key={[currentShopId,reportFilter.period,reportFilter.date].join(":")}
@@ -756,6 +761,8 @@ export default function App() {
           </>
         )}
 
+        {activeTab==='team' && currentUser.role==='manager' &&
+          <ShiftPanel user={currentUser} shops={shops} team />}
         {activeTab === 'workers' && currentUser.role === 'admin' && (
           <Workers directory shops={shops} {...workerProps} />
         )}

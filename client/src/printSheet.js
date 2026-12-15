@@ -52,7 +52,7 @@ export function printReport({analytics:a,settings,branch,rows,search}) {
     ['Sales incl. VAT',money(a.totalRevenue),'Orders',a.totalOrders],
     ['VAT',money(a.totalVAT),'Inventory at cost',money(a.totalInventoryValuation)],
     ['Cost of goods sold',money(a.totalCOGS),'Receivables',money(a.totalReceivables)],
-    ['Gross profit',money(a.grossProfit),'Payables (all branches)',money(a.totalPayables)],
+    ['Gross profit',money(a.grossProfit),a.totalPayables===null?'':'Payables (all branches)',a.totalPayables===null?'':money(a.totalPayables)],
     ['Expenses',money(a.totalExpenses),'Low stock',a.lowStockCount],
     ['Net profit',money(a.netProfit),'Out of stock',a.outOfStockCount]
   ]);

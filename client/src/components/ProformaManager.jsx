@@ -1,3 +1,4 @@
+import DeleteButton from './DeleteButton';
 import React, { useState } from 'react';
 import { 
   FileText, 
@@ -354,18 +355,7 @@ export default function ProformaManager({
                             <Truck className="w-4 h-4" />
                           </button>
 
-                          {/* Delete */}
-                          <button
-                            onClick={() => {
-                              if (confirm(`Delete proforma ${p.proformaNumber}?`)) {
-                                onDeleteProforma(p.id);
-                              }
-                            }}
-                            className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition"
-                            title="Delete proforma"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          <DeleteButton label={'proforma '+p.proformaNumber} onDelete={()=>onDeleteProforma(p.id)}/>
                         </div>
                       </td>
                     </tr>

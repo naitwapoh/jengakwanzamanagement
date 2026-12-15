@@ -15,6 +15,9 @@ try{
     const menu=await render('Navbar',user);
     assert.equal(menu.includes('Workers'),user.role==='admin');
     assert.ok(!menu.includes('Available Capital'));
+    assert.equal(menu.includes('Branch shifts'),user.role==='manager');
+    assert.equal(menu.includes('Daily Expenses'),user.role!=='cashier');
+    assert.equal(menu.includes('Reports &amp; P&amp;L'),user.role!=='cashier');
     assert.equal((await render('DashboardOverview',user)).includes('Available Capital'),user.role==='admin');
   }
   const page=await render('Workers',users[0]);
